@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, count, eq, isNull, ne } from 'drizzle-orm';
+import { and, asc, count, eq, gt, isNull, ne } from 'drizzle-orm';
 import {
   apiKeyInputSchema,
   domainInputSchema,
@@ -16,7 +16,7 @@ import {
   type SystemStatus,
   type User,
 } from '@my-links/shared';
-import type { AppEnv, Deps } from '../context';
+import type { AppEnv, Deps, Principal } from '../context';
 import { apiKeys, domains, groups, links, sessions, users } from '../db/schema';
 import { authenticate, requireAdmin, requireAdminSession } from '../lib/auth';
 import { randomToken, sha256 } from '../lib/crypto';
@@ -246,17 +246,35 @@ export function apiRoutes(deps: Deps) {
 
   team.get('/', (c) => c.json(db.select().from(users).orderBy(asc(users.id)).all().map(toUser)));
 
+  /**
+   * The admin-session guard ran before body parsing and password hashing awaited: inside the
+   * write transaction, confirm the acting session still exists and still belongs to an admin.
+   */
+  const assertActorAdmin = (tx: Pick<typeof db, 'select'>, principal: Principal) => {
+    const actor = tx
+      .select({ role: users.role })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .where(and(eq(sessions.id, principal.sessionId ?? ''), gt(sessions.expiresAt, deps.now())))
+      .get();
+    if (!actor) throw httpError(401, 'Session expirée');
+    if (actor.role !== 'admin') throw httpError(403, 'Réservé aux administrateurs connectés');
+  };
+
   team.post('/', async (c) => {
     const input = await parseJson(c, userInputSchema);
-    if (db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).get()) {
-      throw httpError(409, 'Cet e-mail est déjà utilisé');
-    }
     const passwordHash = await hashPassword(input.password);
-    const row = db
-      .insert(users)
-      .values({ email: input.email, name: input.name, role: input.role, passwordHash })
-      .returning()
-      .get();
+    const row = db.transaction((tx) => {
+      assertActorAdmin(tx, c.get('principal'));
+      if (tx.select({ id: users.id }).from(users).where(eq(users.email, input.email)).get()) {
+        throw httpError(409, 'Cet e-mail est déjà utilisé');
+      }
+      return tx
+        .insert(users)
+        .values({ email: input.email, name: input.name, role: input.role, passwordHash })
+        .returning()
+        .get();
+    });
     return c.json(toUser(row), 201);
   });
 
@@ -277,6 +295,7 @@ export function apiRoutes(deps: Deps) {
     const input = await parseJson(c, userUpdateSchema);
     const passwordHash = input.password ? await hashPassword(input.password) : undefined;
     const updated = db.transaction((tx) => {
+      assertActorAdmin(tx, c.get('principal'));
       const user = tx.select().from(users).where(eq(users.id, id)).get();
       if (!user) throw httpError(404, 'Utilisateur introuvable');
       if (input.role === 'editor' && user.role === 'admin') assertAdminRemains(tx, id);
@@ -301,6 +320,7 @@ export function apiRoutes(deps: Deps) {
     if (id === c.get('principal').userId)
       throw httpError(409, 'Vous ne pouvez pas supprimer votre propre compte');
     db.transaction((tx) => {
+      assertActorAdmin(tx, c.get('principal'));
       const user = tx.select().from(users).where(eq(users.id, id)).get();
       if (!user) throw httpError(404, 'Utilisateur introuvable');
       if (user.role === 'admin') assertAdminRemains(tx, id);

@@ -105,6 +105,26 @@ describe('authentication', () => {
     expect([ra.status, rb.status].sort()).toEqual([200, 409]);
   });
 
+  it('stores destinations in canonical form', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const link = await json(
+      await h.admin('/api/v1/links', {
+        cookie,
+        json: {
+          domainId: h.domainId,
+          slug: 'c',
+          type: 'direct',
+          protected: false,
+          targetUrl: 'https:example.com/x',
+        },
+      }),
+    );
+    expect(link.targetUrl).toBe('https://example.com/x');
+    const res = await h.pub('/c');
+    expect(res.headers.get('location')).toBe('https://example.com/x');
+  });
+
   it('requires the current password to regenerate recovery codes', async () => {
     const h = await setup();
     const cookie = await h.login();
@@ -164,6 +184,37 @@ describe('authentication', () => {
       headers: { origin: 'https://admin.test:8443' },
     });
     expect(write.status).toBe(403);
+  });
+
+  it('drops a team write whose admin was demoted while it was being processed', async () => {
+    const h = await setup();
+    await h.createUser('second@test.dev', 'admin');
+    const targetId = await h.createUser('target@test.dev', 'editor');
+    const owner = await h.login();
+    const second = await h.login('second@test.dev');
+    const me = await json(await h.admin('/api/v1/auth/me', { cookie: owner }));
+    // The owner's reset hashes a password (slow) while the second admin demotes the owner.
+    const [reset, demote] = await Promise.all([
+      h.admin(`/api/v1/users/${targetId}`, {
+        cookie: owner,
+        method: 'PATCH',
+        json: { password: 'brand-new-password' },
+      }),
+      h.admin(`/api/v1/users/${me.id}`, {
+        cookie: second,
+        method: 'PATCH',
+        json: { role: 'editor' },
+      }),
+    ]);
+    expect(demote.status).toBe(200);
+    expect(reset.status).toBe(403);
+    expect(
+      (
+        await h.admin('/api/v1/auth/login', {
+          json: { email: 'target@test.dev', password: PASSWORD },
+        })
+      ).status,
+    ).toBe(200);
   });
 
   it('rejects oversized JSON bodies before parsing them', async () => {

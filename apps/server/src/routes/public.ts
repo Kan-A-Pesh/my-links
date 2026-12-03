@@ -27,6 +27,22 @@ type DomainRow = typeof domains.$inferSelect;
 
 const tooLarge = (c: Context) => c.text('Requête trop volumineuse', 413);
 
+/**
+ * Absolute, canonical redirect target, or null. Applied to every stored destination at
+ * redirect time too, so values saved before canonicalization cannot resolve relative to
+ * the link host.
+ */
+export function canonicalRedirect(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'mailto:'
+      ? u.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 const CLICK_TOKEN_TTL_MS = 10 * 60 * 1000;
 const PASSWORD_COOKIE_TTL_MS = 12 * 3600 * 1000;
 
@@ -172,8 +188,22 @@ export function publicRoutes(deps: Deps) {
     return c.html(body, status);
   }
 
+  /** Redirect to a stored destination, canonicalized; an unusable value is a dead link. */
+  function go(c: Context, url: string) {
+    const target = canonicalRedirect(url);
+    if (!target) {
+      return htmlPage(
+        c,
+        randomToken(12),
+        messagePage('Lien introuvable', 'Ce lien n’existe pas ou n’est plus actif.'),
+        404,
+      );
+    }
+    return c.redirect(target, 302);
+  }
+
   function notFound(c: Context, domain: DomainRow | undefined) {
-    if (domain?.notFoundRedirect) return c.redirect(domain.notFoundRedirect, 302);
+    if (domain?.notFoundRedirect) return go(c, domain.notFoundRedirect);
     return htmlPage(
       c,
       randomToken(12),
@@ -242,7 +272,7 @@ export function publicRoutes(deps: Deps) {
   function gate(c: Context, row: LinkRow): Response | Promise<Response> | null {
     const v = visitor(c);
     if (!geoAllowed(row, v.country)) {
-      if (row.geoFallbackUrl) return c.redirect(row.geoFallbackUrl, 302);
+      if (row.geoFallbackUrl) return go(c, row.geoFallbackUrl);
       return htmlPage(
         c,
         randomToken(12),
@@ -361,9 +391,12 @@ export function publicRoutes(deps: Deps) {
                 .where(and(eq(socials.id, p.id), eq(socials.linkId, row.id)))
                 .get(),
             );
+    // Buttons and socials only exist on landing pages: converting a landing page to a
+    // direct link retires them, even though the rows are kept for a switch back.
+    if (p.k !== 'l' && row.type !== 'landing') return denied();
     if (!target || fingerprint(target.url) !== p.v) return denied();
     track(c, row.id, 'click', target.buttonId);
-    return c.redirect(target.url, 302);
+    return go(c, target.url);
   });
 
   /* ---------------- public (unprotected) items ---------------- */
@@ -375,12 +408,12 @@ export function publicRoutes(deps: Deps) {
       : undefined;
     // A protected button is never reachable through its public route.
     const row = b && b.visible && !b.protected ? linkOnHost(c, b.linkId) : undefined;
-    if (!b || !row) return notFound(c, domainFor(c));
+    if (!b || !row || row.type !== 'landing') return notFound(c, domainFor(c));
     const blocked = gate(c, row);
     if (blocked) return blocked;
     const btn = toButton(b);
     track(c, row.id, 'click', b.id);
-    return c.redirect(buildButtonUrl(btn.url, btn.utm, btn.params), 302);
+    return go(c, buildButtonUrl(btn.url, btn.utm, btn.params));
   });
 
   app.get('/_s/:id', (c) => {
@@ -390,18 +423,18 @@ export function publicRoutes(deps: Deps) {
       ? db.select().from(socials).where(eq(socials.id, id)).get()
       : undefined;
     const row = s && !s.protected ? linkOnHost(c, s.linkId) : undefined;
-    if (!s || !row) return notFound(c, domainFor(c));
+    if (!s || !row || row.type !== 'landing') return notFound(c, domainFor(c));
     const blocked = gate(c, row);
     if (blocked) return blocked;
     track(c, row.id, 'click');
-    return c.redirect(s.url, 302);
+    return go(c, s.url);
   });
 
   /* ---------------- domain root ---------------- */
   app.get('/', (c) => {
     const domain = domainFor(c);
     if (!domain) return c.text('Domaine inconnu', 404);
-    if (domain.rootRedirect) return c.redirect(domain.rootRedirect, 302);
+    if (domain.rootRedirect) return go(c, domain.rootRedirect);
     return notFound(c, domain);
   });
 
@@ -465,7 +498,7 @@ export function publicRoutes(deps: Deps) {
       if (!row.targetUrl) return notFound(c, domain);
       if (!row.protected) {
         track(c, row.id, 'click');
-        return c.redirect(row.targetUrl, 302);
+        return go(c, row.targetUrl);
       }
       // Known bots will not run the challenge: count the attempt as blocked right away.
       if (v.isBot) track(c, row.id, 'blocked');

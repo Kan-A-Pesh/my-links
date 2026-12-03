@@ -271,10 +271,21 @@ export function authRoutes(deps: Deps) {
     if (!(await verifyPassword(user.passwordHash, password))) {
       throw httpError(400, 'Mot de passe incorrect');
     }
+    const sessionId = c.get('principal').sessionId ?? '';
     const codes = deps.db.transaction((tx) => {
       const current = tx.select().from(users).where(eq(users.id, user.id)).get();
-      if (!current?.totpEnabled || current.passwordHash !== user.passwordHash) {
-        throw httpError(409, 'Votre compte a changé entre-temps, réessayez');
+      const session = tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(eq(sessions.id, sessionId))
+        .get();
+      if (
+        !session ||
+        !current?.totpEnabled ||
+        current.passwordHash !== user.passwordHash ||
+        current.totpSecret !== user.totpSecret
+      ) {
+        throw httpError(409, 'Votre compte a changé entre-temps, reconnectez-vous');
       }
       return replaceBackupCodes(tx, user.id);
     });

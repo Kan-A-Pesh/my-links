@@ -273,6 +273,26 @@ describe('protected links (anti-bot)', () => {
     expect(body).not.toContain('secret.example.com');
   });
 
+  it('retires buttons and socials when a landing page becomes a direct link', async () => {
+    const h = await setup();
+    const { cookie, link } = await landing(h);
+    const { items } = (await json(
+      await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } }),
+    )) as {
+      items: { href: string }[];
+    };
+    const current = await json(await h.admin(`/api/v1/links/${link.id}`, { cookie }));
+    const res = await h.admin(`/api/v1/links/${link.id}`, {
+      cookie,
+      method: 'PUT',
+      json: { ...current, type: 'direct', protected: false, targetUrl: PUBLIC_URL },
+    });
+    expect(res.status).toBe(200);
+    expect((await h.pub(`/_b/${link.buttons[1]?.id}`)).status).toBe(404);
+    expect((await h.pub(`/_s/${link.socials[1]?.id}`)).status).toBe(404);
+    expect((await h.pub(items[0]?.href ?? '')).status).toBe(403);
+  });
+
   it('voids a grant when its link moves to another domain', async () => {
     const h = await setup();
     const { cookie, link } = await landing(h);

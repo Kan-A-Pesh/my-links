@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from '@phosphor-icons/react';
@@ -45,6 +45,8 @@ function LinkEditor({ id }: { id: string | undefined }) {
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const snapshot = useMemo(() => JSON.stringify(toPayload(f)), [f]);
   const dirty = savedSnapshot !== null && snapshot !== savedSnapshot;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
 
   function load(next: FormState) {
     setF(next);
@@ -52,7 +54,8 @@ function LinkEditor({ id }: { id: string | undefined }) {
   }
 
   useEffect(() => {
-    if (existing.data) load(fromLink(existing.data));
+    // A background refetch must not overwrite edits in progress.
+    if (existing.data && !dirtyRef.current) load(fromLink(existing.data));
   }, [existing.data]);
   useEffect(() => {
     const first = domains.data?.[0];
@@ -150,7 +153,9 @@ function LinkEditor({ id }: { id: string | undefined }) {
         </div>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-6">
+        {/* Read-only while saving: the response replaces the form, so nothing typed meanwhile
+            may be lost. */}
+        <fieldset disabled={saving} aria-busy={saving} className="flex min-w-0 flex-col gap-6">
           <GeneralSection ed={ed} />
           <ProtectionSection ed={ed} />
           {f.type === 'landing' && (
@@ -163,10 +168,10 @@ function LinkEditor({ id }: { id: string | undefined }) {
           )}
           <AccessSection ed={ed} />
           <ShareSection ed={ed} />
-          <div className="flex justify-end gap-2">{saveBar}</div>
-        </div>
+        </fieldset>
+        <div className="flex justify-end gap-2 xl:col-start-1">{saveBar}</div>
         {f.type === 'landing' && (
-          <aside className="hidden xl:block">
+          <aside className="hidden xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:block">
             <div className="sticky top-8">
               <p className="mb-3 text-center text-[13px] font-medium text-muted">Aperçu</p>
               <Preview f={f} />

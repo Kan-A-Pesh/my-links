@@ -68,7 +68,10 @@ export const httpUrl = z
     } catch {
       return false;
     }
-  }, 'URL http(s) invalide');
+  }, 'URL http(s) invalide')
+  // Stored in canonical form ("https:exemple.com" becomes "https://exemple.com/"), so
+  // what was validated is exactly what is later sent as a redirect Location.
+  .transform((v) => new URL(v).href);
 
 /** Destination of a social icon / button: http(s) URL or mailto:. */
 export const destinationUrl = z
@@ -82,7 +85,8 @@ export const destinationUrl = z
     } catch {
       return false;
     }
-  }, 'URL invalide (http, https ou mailto)');
+  }, 'URL invalide (http, https ou mailto)')
+  .transform((v) => new URL(v).href);
 
 /** Uploaded file path (/_u/<name>) or absolute http(s) URL. */
 export const mediaUrl = z
