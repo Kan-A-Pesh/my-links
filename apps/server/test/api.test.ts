@@ -88,6 +88,61 @@ describe('authentication', () => {
     expect(ok.status).toBe(200);
   });
 
+  it('lets only one of two concurrent password changes win', async () => {
+    const h = await setup();
+    const a = await h.login();
+    const b = await h.login();
+    const [ra, rb] = await Promise.all([
+      h.admin('/api/v1/auth/password', {
+        cookie: a,
+        json: { currentPassword: PASSWORD, newPassword: 'first-new-password' },
+      }),
+      h.admin('/api/v1/auth/password', {
+        cookie: b,
+        json: { currentPassword: PASSWORD, newPassword: 'second-new-password' },
+      }),
+    ]);
+    expect([ra.status, rb.status].sort()).toEqual([200, 409]);
+  });
+
+  it('requires the current password to regenerate recovery codes', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const setupRes = await json(
+      await h.admin('/api/v1/auth/totp/setup', { cookie, method: 'POST' }),
+    );
+    await h.admin('/api/v1/auth/totp/confirm', {
+      cookie,
+      json: { code: totpNow(setupRes.secret, h.clock.now) },
+    });
+    expect((await h.admin('/api/v1/auth/totp/backup-codes', { cookie, json: {} })).status).toBe(
+      400,
+    );
+    expect(
+      (await h.admin('/api/v1/auth/totp/backup-codes', { cookie, json: { password: 'wrong' } }))
+        .status,
+    ).toBe(400);
+    const ok = await h.admin('/api/v1/auth/totp/backup-codes', {
+      cookie,
+      json: { password: PASSWORD },
+    });
+    expect(ok.status).toBe(200);
+    expect((await json(ok)).backupCodes).toHaveLength(10);
+  });
+
+  it('refuses a cross-origin logout and keeps the session', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const res = await h.admin('/api/v1/auth/logout', {
+      cookie,
+      method: 'POST',
+      headers: { origin: 'https://evil.test' },
+    });
+    expect(res.status).toBe(403);
+    expect((await h.admin('/api/v1/auth/me', { cookie })).status).toBe(200);
+    expect((await h.admin('/api/v1/auth/logout', { method: 'POST' })).status).toBe(200);
+  });
+
   it('rejects oversized JSON bodies before parsing them', async () => {
     const h = await setup();
     const res = await h.admin('/api/v1/auth/login', {

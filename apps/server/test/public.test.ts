@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { events } from '../src/db/schema';
+import { createApp } from '../src/app';
 import { signToken } from '../src/lib/crypto';
-import { json, BOT_UA, cookieFrom, INSTAGRAM_UA, setup, type Harness } from './helpers';
+import { json, BOT_UA, cookieFrom, INSTAGRAM_UA, LINKS, setup, type Harness } from './helpers';
 
 const SECRET_URL = 'https://secret.example.com/private';
 const PUBLIC_URL = 'https://public.example.com/page';
@@ -270,6 +271,36 @@ describe('protected links (anti-bot)', () => {
     expect(body).toContain('momentanément indisponibles');
     expect(body).not.toContain('class="spin"');
     expect(body).not.toContain('secret.example.com');
+  });
+
+  it('stops honouring issued grants once Turnstile is switched off', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    const { items } = (await json(
+      await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } }),
+    )) as {
+      items: { href: string }[];
+    };
+    const href = items[0]?.href ?? '';
+    const locked = createApp({
+      db: h.db,
+      config: { ...h.config, turnstile: null },
+      turnstile: null,
+      geo: () => 'FR',
+      geoLoaded: true,
+      now: () => h.clock.now,
+    });
+    const res = await locked.request(`http://${LINKS}${href}`, { headers: { host: LINKS } });
+    expect(res.status).toBe(403);
+    expect(res.headers.get('location')).toBeNull();
+  });
+
+  it('loads the challenge script with a failure handler', async () => {
+    const h = await setup();
+    await landing(h);
+    const body = await (await h.pub('/me')).text();
+    expect(body).toContain('ts.onerror=fail');
+    expect(body).toContain('setTimeout(fail,20000)');
   });
 
   it('rejects oversized reveal and password bodies', async () => {

@@ -39,7 +39,7 @@ export function destroySession(deps: Deps, c: Context): void {
 }
 
 /** Cookie-authenticated writes must come from the admin origin (CSRF protection). */
-function sameOrigin(c: Context, adminHost: string): boolean {
+export function sameOrigin(c: Context, adminHost: string): boolean {
   const origin = c.req.header('origin');
   if (!origin) return false;
   try {

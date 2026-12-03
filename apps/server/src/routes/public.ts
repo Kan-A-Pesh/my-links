@@ -340,6 +340,8 @@ export function publicRoutes(deps: Deps) {
         messagePage('Vérification requise', 'Ce lien a expiré. Revenez à la page et réessayez.'),
         403,
       );
+    // Fail closed: if Turnstile was switched off, grants issued earlier stop working too.
+    if (!deps.turnstile) return denied();
     if (!parsed.success) return denied();
     const p = parsed.data;
     const row = linkOnHost(c, p.l);

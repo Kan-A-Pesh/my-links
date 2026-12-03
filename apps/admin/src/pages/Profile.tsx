@@ -137,32 +137,42 @@ export function ProfilePage({ me }: { me: Me }) {
           <div className="flex flex-col gap-4 px-5 py-5">
             {codes && <BackupCodes codes={codes} />}
             {me.totpEnabled ? (
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-                <Button
-                  loading={busy === 'regen'}
-                  onClick={() =>
-                    void run('regen', async () =>
-                      setCodes(
-                        (await api.post<{ backupCodes: string[] }>('/auth/totp/backup-codes'))
-                          .backupCodes,
-                      ),
-                    )
-                  }
+              <div className="flex flex-col gap-3">
+                <Field
+                  label="Mot de passe actuel"
+                  htmlFor="p-dis"
+                  hint="Requis pour régénérer les codes de secours ou désactiver la double authentification."
                 >
-                  Régénérer les codes de secours
-                </Button>
-                <div className="flex flex-1 items-end gap-2">
-                  <Field label="Mot de passe pour désactiver" htmlFor="p-dis">
-                    <Input
-                      id="p-dis"
-                      type="password"
-                      value={disablePw}
-                      onChange={(e) => setDisablePw(e.target.value)}
-                    />
-                  </Field>
+                  <Input
+                    id="p-dis"
+                    name="current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={disablePw}
+                    onChange={(e) => setDisablePw(e.target.value)}
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    loading={busy === 'regen'}
+                    disabled={!disablePw}
+                    onClick={() =>
+                      void run('regen', async () => {
+                        const r = await api.post<{ backupCodes: string[] }>(
+                          '/auth/totp/backup-codes',
+                          { password: disablePw },
+                        );
+                        setDisablePw('');
+                        setCodes(r.backupCodes);
+                      })
+                    }
+                  >
+                    Régénérer les codes de secours
+                  </Button>
                   <Button
                     variant="danger"
                     loading={busy === 'disable'}
+                    disabled={!disablePw}
                     onClick={() =>
                       void run('disable', async () => {
                         await api.post('/auth/totp/disable', { password: disablePw });
@@ -172,7 +182,7 @@ export function ProfilePage({ me }: { me: Me }) {
                       })
                     }
                   >
-                    Désactiver
+                    Désactiver la double authentification
                   </Button>
                 </div>
               </div>

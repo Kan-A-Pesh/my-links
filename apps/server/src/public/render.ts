@@ -136,7 +136,8 @@ var cfg=JSON.parse(document.getElementById('ml-cfg').textContent);
 var st=document.getElementById('ml-status');
 var done=false;
 function say(t){if(st)st.textContent=t;}
-function fail(){if(done)return;say('Vérification requise. Rechargez la page pour réessayer.');}
+function stopSpinners(){document.querySelectorAll('.locked .spin').forEach(function(s){s.remove();});}
+function fail(){if(done)return;stopSpinners();say('La vérification n’a pas abouti. Rechargez la page pour réessayer.');}
 function reveal(token){
   fetch('/_reveal',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({linkId:cfg.linkId,token:token})})
   .then(function(r){if(!r.ok)throw new Error(String(r.status));return r.json();})
@@ -165,14 +166,19 @@ document.addEventListener('click',function(e){
   if(a){e.preventDefault();say('Vérification en cours…');}
 });
 setTimeout(function(){if(!done&&cfg.mode==='direct')say('Toujours en cours… si rien ne se passe, rechargez la page.');},8000);
+setTimeout(fail,20000);
+var ts=document.createElement('script');
+ts.src=${JSON.stringify(TURNSTILE_SRC)};
+ts.async=true;
+ts.onerror=fail;
+document.head.appendChild(ts);
 })();`;
   return html`<script type="application/json" id="ml-cfg">
       ${raw(cfg)}
     </script>
     <script nonce="${nonce}">
       ${raw(js)};
-    </script>
-    <script nonce="${nonce}" src="${TURNSTILE_SRC}" async defer></script>`;
+    </script>`;
 }
 
 function background(l: Landing) {

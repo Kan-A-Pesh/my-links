@@ -13,7 +13,15 @@ import {
 } from '@my-links/shared';
 import type { AppEnv, Deps } from '../context';
 import { backupCodes, sessions, users } from '../db/schema';
-import { authenticate, createSession, destroySession, requireSession } from '../lib/auth';
+import { getCookie } from 'hono/cookie';
+import {
+  SESSION_COOKIE,
+  authenticate,
+  createSession,
+  destroySession,
+  requireSession,
+  sameOrigin,
+} from '../lib/auth';
 import { randomToken, sha256, signToken, verifyToken } from '../lib/crypto';
 import { httpError, parseJson } from '../lib/errors';
 import { hashPassword, verifyPassword } from '../lib/password';
@@ -162,6 +170,10 @@ export function authRoutes(deps: Deps) {
   });
 
   app.post('/logout', (c) => {
+    // Same CSRF rule as other cookie writes; logging out without a cookie stays idempotent.
+    if (getCookie(c, SESSION_COOKIE) && !sameOrigin(c, deps.config.adminHost)) {
+      throw httpError(403, 'Origine refusée');
+    }
     destroySession(deps, c);
     return c.json({ ok: true });
   });
@@ -194,6 +206,17 @@ export function authRoutes(deps: Deps) {
     }
     const passwordHash = await hashPassword(newPassword);
     deps.db.transaction((tx) => {
+      // The checks above awaited: refuse the write if the password was changed or this
+      // session revoked in the meantime, instead of overwriting the newer credentials.
+      const current = tx.select().from(users).where(eq(users.id, user.id)).get();
+      const session = tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(eq(sessions.id, p.sessionId ?? ''))
+        .get();
+      if (!current || !session || current.passwordHash !== user.passwordHash) {
+        throw httpError(409, 'Le mot de passe a changé entre-temps, reconnectez-vous');
+      }
       tx.update(users).set({ passwordHash }).where(eq(users.id, user.id)).run();
       // Sign out every other device.
       tx.delete(sessions)
@@ -233,8 +256,20 @@ export function authRoutes(deps: Deps) {
 
   authed.post('/totp/backup-codes', async (c) => {
     const user = currentUser(c.get('principal').userId);
+    // Recovery codes are a second factor: a session alone is not enough to mint new ones.
+    const { password } = await parseJson(c, totpDisableSchema);
     if (!user.totpEnabled) throw httpError(409, 'Activez d’abord la double authentification');
-    return c.json({ backupCodes: deps.db.transaction((tx) => replaceBackupCodes(tx, user.id)) });
+    if (!(await verifyPassword(user.passwordHash, password))) {
+      throw httpError(400, 'Mot de passe incorrect');
+    }
+    const codes = deps.db.transaction((tx) => {
+      const current = tx.select().from(users).where(eq(users.id, user.id)).get();
+      if (!current?.totpEnabled || current.passwordHash !== user.passwordHash) {
+        throw httpError(409, 'Votre compte a changé entre-temps, réessayez');
+      }
+      return replaceBackupCodes(tx, user.id);
+    });
+    return c.json({ backupCodes: codes });
   });
 
   authed.post('/totp/disable', async (c) => {

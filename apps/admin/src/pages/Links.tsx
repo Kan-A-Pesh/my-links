@@ -257,11 +257,12 @@ export function LinksPage() {
   );
   const reorder = useMutate(
     (c: Containers) => {
-      const items = Object.entries(c).flatMap(([key, ids], gi) =>
-        ids.map((id, i) => ({
+      // Links are displayed per group, so positions only need to be ordered within a group.
+      const items = Object.entries(c).flatMap(([key, ids]) =>
+        ids.map((id, position) => ({
           id,
           groupId: key === NONE ? null : Number(key.slice(1)),
-          position: gi * 10_000 + i,
+          position,
         })),
       );
       return api.post('/links/reorder', { items });
@@ -355,10 +356,14 @@ export function LinksPage() {
       }
     }
     setContainers(next);
-    // Group order drives the position offset so the flat order stays stable.
-    const ordered: Containers = { [NONE]: next[NONE] ?? [] };
-    for (const g of groups.data ?? []) ordered[containerKey(g.id)] = next[containerKey(g.id)] ?? [];
-    reorder.mutate(ordered, {
+    // Only the groups whose content changed are sent, so a drag stays small however many
+    // links exist.
+    const saved = savedContainers();
+    const changed: Containers = Object.fromEntries(
+      Object.entries(next).filter(([key, ids]) => (saved[key] ?? []).join() !== ids.join()),
+    );
+    if (Object.keys(changed).length === 0) return;
+    reorder.mutate(changed, {
       onError: (err) => {
         restore();
         onError(err);
