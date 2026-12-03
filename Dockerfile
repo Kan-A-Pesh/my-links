@@ -23,7 +23,8 @@ FROM alpine:3.22 AS geo
 ARG DBIP_MONTH=""
 RUN set -eu; \
   cur="${DBIP_MONTH:-$(date -u +%Y-%m)}"; \
-  prev="$(date -u -d "@$(( $(date +%s) - 32*86400 ))" +%Y-%m)"; \
+  y="${cur%-*}"; m="${cur#*-}"; m="${m#0}"; \
+  if [ "$m" -eq 1 ]; then prev="$((y - 1))-12"; else prev="$(printf '%s-%02d' "$y" "$((m - 1))")"; fi; \
   for m in "$cur" "$prev"; do \
     if wget -q -O /tmp/db.mmdb.gz "https://download.db-ip.com/free/dbip-country-lite-$m.mmdb.gz"; then \
       gunzip -c /tmp/db.mmdb.gz > /dbip-country.mmdb && echo "DB-IP $m" && exit 0; \

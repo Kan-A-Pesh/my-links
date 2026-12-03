@@ -119,15 +119,16 @@ docker compose cp app:/data/backup.db ./backup-$(date +%F).db
 
 ## Variables d'environnement
 
-| Variable                                      | Rôle                                                                                                |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `ADMIN_HOST`                                  | Hostname de l'admin, de l'API et du MCP                                                             |
-| `APP_SECRET`                                  | 32 caractères aléatoires ou plus : signe les jetons de clic et les cookies (`openssl rand -hex 32`) |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Premier administrateur, créé uniquement si la base est vide                                         |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`  | Clés Cloudflare Turnstile                                                                           |
-| `ACME_EMAIL`                                  | E-mail Let's Encrypt (Caddy)                                                                        |
-| `DATA_DIR`                                    | `/data` dans l'image                                                                                |
-| `GEOIP_DB`                                    | Base DB-IP embarquée dans l'image et rafraîchie à chaque build                                      |
+| Variable                                      | Rôle                                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ADMIN_HOST`                                  | Hostname de l'admin, de l'API et du MCP                                                                  |
+| `ADMIN_ORIGIN`                                | Optionnel : origine(s) exacte(s) de l'admin, séparées par des virgules (par défaut `https://ADMIN_HOST`) |
+| `APP_SECRET`                                  | 32 caractères aléatoires ou plus : signe les jetons de clic et les cookies (`openssl rand -hex 32`)      |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Premier administrateur, créé uniquement si la base est vide                                              |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`  | Clés Cloudflare Turnstile                                                                                |
+| `ACME_EMAIL`                                  | E-mail Let's Encrypt (Caddy)                                                                             |
+| `DATA_DIR`                                    | `/data` dans l'image                                                                                     |
+| `GEOIP_DB`                                    | Base DB-IP embarquée dans l'image et rafraîchie à chaque build                                           |
 
 ## API et MCP
 

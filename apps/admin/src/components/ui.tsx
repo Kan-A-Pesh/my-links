@@ -516,3 +516,80 @@ export function CopyButton({ text, label = 'Copier' }: { text: string; label?: s
     </IconButton>
   );
 }
+
+export interface SegmentOption<T extends string> {
+  value: T;
+  label: string;
+  icon?: ReactNode;
+  /** Classes of the selected segment; defaults to a neutral raised surface. */
+  activeClass?: string;
+}
+
+/**
+ * Segmented choice built on native radio inputs: one tab stop, arrow keys move the
+ * selection, and every option keeps an accessible name even when only its icon shows.
+ */
+export function SegmentedControl<T extends string>({
+  legend,
+  options,
+  value,
+  onChange,
+  iconOnly = false,
+  className,
+  segmentClassName,
+}: {
+  legend: string;
+  options: SegmentOption<T>[];
+  value: T;
+  onChange: (v: T) => void;
+  iconOnly?: boolean;
+  className?: string;
+  segmentClassName?: string;
+}) {
+  const name = useId();
+  return (
+    <fieldset className={cn('flex rounded-lg border border-subtle bg-surface-2 p-0.5', className)}>
+      <legend className="sr-only">{legend}</legend>
+      {options.map((o) => {
+        const checked = o.value === value;
+        return (
+          <label
+            key={o.value}
+            title={iconOnly ? o.label : undefined}
+            className={cn(
+              'flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color] duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--accent)]',
+              checked ? (o.activeClass ?? 'bg-surface text-fg') : 'text-muted hover:text-fg',
+              segmentClassName,
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={o.value}
+              className="sr-only"
+              checked={checked}
+              onChange={() => onChange(o.value)}
+            />
+            {o.icon}
+            <span className={iconOnly ? 'sr-only' : undefined}>{o.label}</span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/** Load failure with a retry, shown instead of an empty state. */
+export function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger-ink"
+      role="alert"
+    >
+      <span>Impossible de charger {what}. Vérifiez votre connexion.</span>
+      <Button size="sm" onClick={onRetry}>
+        Réessayer
+      </Button>
+    </div>
+  );
+}

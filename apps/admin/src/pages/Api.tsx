@@ -17,6 +17,7 @@ import {
   ListSkeleton,
   useConfirm,
   CopyButton,
+  LoadError,
 } from '../components/ui';
 
 const dt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -68,7 +69,9 @@ export function ApiPage() {
             title="Clés API"
             description="Une clé donne un accès administrateur aux liens, groupes, domaines et statistiques (pas à l’équipe ni aux clés)."
           />
-          {list.isPending ? (
+          {list.isError ? (
+            <LoadError what="les clés API" onRetry={() => void list.refetch()} />
+          ) : list.isPending ? (
             <ListSkeleton />
           ) : (list.data?.length ?? 0) === 0 ? (
             <EmptyState

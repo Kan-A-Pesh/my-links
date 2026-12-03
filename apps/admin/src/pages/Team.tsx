@@ -16,6 +16,7 @@ import {
   Select,
   ListSkeleton,
   useConfirm,
+  LoadError,
 } from '../components/ui';
 
 interface UserForm {
@@ -73,7 +74,9 @@ export function TeamPage({ me }: { me: Me }) {
           <Alert tone="danger">{error}</Alert>
         </div>
       )}
-      {users.isPending ? (
+      {users.isError ? (
+        <LoadError what="l’équipe" onRetry={() => void users.refetch()} />
+      ) : users.isPending ? (
         <ListSkeleton />
       ) : (
         <Card className="overflow-hidden">

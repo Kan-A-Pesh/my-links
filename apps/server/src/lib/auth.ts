@@ -5,7 +5,6 @@ import type { AppEnv, Deps, Principal } from '../context';
 import { apiKeys, sessions, users } from '../db/schema';
 import { randomToken, sha256 } from './crypto';
 import { httpError } from './errors';
-import { requestHost } from './request';
 
 export const SESSION_COOKIE = 'ml_session';
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -39,12 +38,11 @@ export function destroySession(deps: Deps, c: Context): void {
 }
 
 /** Cookie-authenticated writes must come from the admin origin (CSRF protection). */
-export function sameOrigin(c: Context, adminHost: string): boolean {
+export function sameOrigin(c: Context, trusted: string[]): boolean {
   const origin = c.req.header('origin');
   if (!origin) return false;
   try {
-    const host = new URL(origin).hostname.toLowerCase();
-    return host === adminHost || host === requestHost(c);
+    return trusted.includes(new URL(origin).origin);
   } catch {
     return false;
   }
@@ -87,7 +85,7 @@ export function authenticate(deps: Deps): MiddlewareHandler<AppEnv> {
     if (
       c.req.method !== 'GET' &&
       c.req.method !== 'HEAD' &&
-      !sameOrigin(c, deps.config.adminHost)
+      !sameOrigin(c, deps.config.adminOrigins)
     ) {
       throw httpError(403, 'Origine refusée');
     }

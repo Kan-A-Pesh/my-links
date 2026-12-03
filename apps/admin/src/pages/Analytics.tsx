@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { rangeFromDays, useGroups, useLinks, useStats } from '../lib/hooks';
-import { BotToggle, PeriodTabs, ReportBody } from '../components/StatsView';
+import { BotToggle, PeriodTabs, ReportBody, periodDays } from '../components/StatsView';
 import { PageHeader, Select } from '../components/ui';
 
 export function AnalyticsPage() {
@@ -11,7 +11,7 @@ export function AnalyticsPage() {
   const groups = useGroups();
   const linkId = Number(params.get('link')) || undefined;
   const groupId = Number(params.get('group')) || undefined;
-  const days = Number(params.get('days')) || 30;
+  const days = periodDays(params.get('days'));
   const stats = useStats({ ...rangeFromDays(days), linkId, groupId, hideBots });
 
   const scope = linkId ? `link:${linkId}` : groupId ? `group:${groupId}` : '';

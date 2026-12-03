@@ -16,6 +16,7 @@ import {
   PageHeader,
   ListSkeleton,
   useConfirm,
+  LoadError,
 } from '../components/ui';
 
 interface DomainForm {
@@ -85,7 +86,9 @@ export function DomainsPage({ canEdit }: { canEdit: boolean }) {
           <Alert tone="danger">{error}</Alert>
         </div>
       )}
-      {domains.isPending ? (
+      {domains.isError ? (
+        <LoadError what="les domaines" onRetry={() => void domains.refetch()} />
+      ) : domains.isPending ? (
         <ListSkeleton />
       ) : (domains.data?.length ?? 0) === 0 ? (
         <Card>

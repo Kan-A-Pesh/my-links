@@ -22,7 +22,7 @@ import { ApiError, api } from '../lib/api';
 import { keys } from '../lib/hooks';
 import { useTheme, type Theme } from '../lib/theme';
 import { Logo } from './Logo';
-import { cn } from './ui';
+import { SegmentedControl, cn } from './ui';
 
 const NAV: { to: string; label: string; icon: Icon; end?: boolean; admin?: boolean }[] = [
   { to: '/', label: 'Dashboard', icon: SquaresFour, end: true },
@@ -94,25 +94,20 @@ export function Layout({ me }: { me: Me }) {
         </NavLink>
       ))}
       <div className="mt-auto flex flex-col gap-2">
-        <div className="flex gap-1 rounded-lg p-1" role="radiogroup" aria-label="Thème">
-          {THEMES.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="radio"
-              aria-checked={theme === t.value}
-              title={t.label}
-              aria-label={t.label}
-              onClick={() => setTheme(t.value)}
-              className={cn(
-                'grid h-9 flex-1 place-items-center rounded-md transition-[background-color,color] duration-150',
-                theme === t.value ? 'bg-[var(--sidebar-active)] text-white' : 'hover:text-white',
-              )}
-            >
-              <t.icon aria-hidden />
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          legend="Thème"
+          iconOnly
+          value={theme}
+          onChange={setTheme}
+          className="border-0 bg-transparent"
+          segmentClassName="h-9 flex-1 text-[var(--sidebar-text)] hover:text-white"
+          options={THEMES.map((t) => ({
+            value: t.value,
+            label: t.label,
+            icon: <t.icon aria-hidden />,
+            activeClass: 'bg-[var(--sidebar-active)] text-white',
+          }))}
+        />
         {logoutError && (
           <p role="alert" className="px-2 text-[12px] text-pretty text-[oklch(0.82_0.09_27)]">
             {logoutError}

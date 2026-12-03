@@ -20,7 +20,6 @@ type LinkRow = typeof links.$inferSelect;
 type ButtonRow = typeof buttons.$inferSelect;
 type SocialRow = typeof socials.$inferSelect;
 
-const countriesSchema = z.array(z.string());
 const paramsSchema = z.array(z.object({ key: z.string(), value: z.string() }));
 
 function safeJson<T>(raw: string, schema: z.ZodType<T>, fallback: T): T {
@@ -29,6 +28,21 @@ function safeJson<T>(raw: string, schema: z.ZodType<T>, fallback: T): T {
     return parsed.success ? parsed.data : fallback;
   } catch {
     return fallback;
+  }
+}
+
+/**
+ * Stored geo filter countries. Single decoder for the editor and the public routes:
+ * valid ISO codes are kept, anything else is dropped (and an unreadable value means none).
+ */
+export function decodeCountries(raw: string): string[] {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return Array.isArray(value)
+      ? value.filter((c): c is string => typeof c === 'string' && /^[A-Z]{2}$/.test(c))
+      : [];
+  } catch {
+    return [];
   }
 }
 
@@ -84,7 +98,7 @@ export function serializeLink(
     protected: row.protected,
     targetUrl: row.targetUrl,
     geoMode: row.geoMode,
-    geoCountries: safeJson(row.geoCountries, countriesSchema, []),
+    geoCountries: decodeCountries(row.geoCountries),
     geoFallbackUrl: row.geoFallbackUrl,
     hasPassword: !!row.passwordHash,
     metaTitle: row.metaTitle,

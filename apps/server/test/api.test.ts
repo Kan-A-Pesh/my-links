@@ -143,6 +143,29 @@ describe('authentication', () => {
     expect((await h.admin('/api/v1/auth/logout', { method: 'POST' })).status).toBe(200);
   });
 
+  it('refuses to sign in from another origin, port included', async () => {
+    const h = await setup();
+    const body = { email: 'owner@test.dev', password: PASSWORD };
+    for (const origin of ['https://evil.test', 'https://admin.test:8443', 'http://admin.test']) {
+      const res = await h.admin('/api/v1/auth/login', { json: body, headers: { origin } });
+      expect(res.status).toBe(403);
+      expect(res.headers.get('set-cookie')).toBeNull();
+    }
+    const noOrigin = await h.app.request('http://admin.test/api/v1/auth/login', {
+      method: 'POST',
+      headers: { host: 'admin.test', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(noOrigin.status).toBe(403);
+    const cookie = await h.login();
+    const write = await h.admin('/api/v1/groups', {
+      cookie,
+      json: { name: 'x' },
+      headers: { origin: 'https://admin.test:8443' },
+    });
+    expect(write.status).toBe(403);
+  });
+
   it('rejects oversized JSON bodies before parsing them', async () => {
     const h = await setup();
     const res = await h.admin('/api/v1/auth/login', {

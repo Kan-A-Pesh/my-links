@@ -8,7 +8,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { StatsBreakdown, StatsReport } from '@my-links/shared';
-import { Card, CardHeader, Skeleton, cn } from './ui';
+import { Card, CardHeader, SegmentedControl, Skeleton } from './ui';
 
 const nf = new Intl.NumberFormat('fr-FR');
 const regionNames = new Intl.DisplayNames(['fr'], { type: 'region' });
@@ -39,28 +39,24 @@ export const PERIODS = [
 
 export function PeriodTabs({ value, onChange }: { value: number; onChange: (d: number) => void }) {
   return (
-    <div
-      className="flex rounded-lg border border-subtle bg-surface p-0.5"
-      role="radiogroup"
-      aria-label="Période"
-    >
-      {PERIODS.map((p) => (
-        <button
-          key={p.days}
-          type="button"
-          role="radio"
-          aria-checked={value === p.days}
-          onClick={() => onChange(p.days)}
-          className={cn(
-            'h-8 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color] duration-150',
-            value === p.days ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg',
-          )}
-        >
-          {p.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      legend="Période"
+      value={String(value)}
+      onChange={(v) => onChange(Number(v))}
+      className="bg-surface"
+      options={PERIODS.map((p) => ({
+        value: String(p.days),
+        label: p.label,
+        activeClass: 'bg-surface-2 text-fg',
+      }))}
+    />
   );
+}
+
+/** Period from untrusted input (URL): only the offered durations are accepted. */
+export function periodDays(raw: string | null): number {
+  const days = Number(raw);
+  return PERIODS.some((p) => p.days === days) ? days : 30;
 }
 
 export function Kpi({

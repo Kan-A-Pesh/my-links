@@ -9,6 +9,8 @@ export interface Config {
   adminDist: string | null;
   /** Hostname (without port) serving the admin UI, the API and MCP. */
   adminHost: string;
+  /** Exact origins (scheme://host[:port]) allowed to send cookie-authenticated writes. */
+  adminOrigins: string[];
   /** Secret used to sign sessions tickets, click tokens and password cookies. */
   appSecret: string;
   /** Trust the right-most X-Forwarded-For entry (set behind Caddy). */
@@ -33,6 +35,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('APP_SECRET doit faire au moins 32 caractères en production');
   }
   const adminHost = (env.ADMIN_HOST ?? 'localhost').toLowerCase();
+  const adminOrigins = env.ADMIN_ORIGIN
+    ? env.ADMIN_ORIGIN.split(',').map((o) => new URL(o.trim()).origin)
+    : production
+      ? [`https://${adminHost}`]
+      : // Local development: API on :3000, admin through the Vite dev server on :5173.
+        [`https://${adminHost}`, `http://${adminHost}:3000`, 'http://localhost:5173'];
 
   let turnstile: Config['turnstile'] = null;
   if (env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY) {
@@ -70,6 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     uploadsDir: env.UPLOADS_DIR ?? `${dataDir}/uploads`,
     adminDist: env.ADMIN_DIST ?? null,
     adminHost,
+    adminOrigins,
     appSecret: appSecret || randomBytes(32).toString('hex'),
     trustProxy: env.TRUST_PROXY === 'true' || env.TRUST_PROXY === '1',
     turnstile,

@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { and, eq, isNull, ne } from 'drizzle-orm';
 import QRCode from 'qrcode';
@@ -76,6 +76,15 @@ export function authRoutes(deps: Deps) {
   const totpLimiter = new RateLimiter(5, 15 * 60_000, deps.now);
 
   const app = new Hono<AppEnv>();
+  const originGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
+    if (!sameOrigin(c, deps.config.adminOrigins)) throw httpError(403, 'Origine refusée');
+    return next();
+  };
+
+  // Login stages set the session cookie: only the admin itself may call them, so another
+  // site cannot sign a visitor into an account of its choosing.
+  app.use('/login/*', originGuard);
+  app.use('/login', originGuard);
 
   app.post('/login', async (c) => {
     const ip = clientIp(c, deps.config.trustProxy) ?? 'unknown';
@@ -171,7 +180,7 @@ export function authRoutes(deps: Deps) {
 
   app.post('/logout', (c) => {
     // Same CSRF rule as other cookie writes; logging out without a cookie stays idempotent.
-    if (getCookie(c, SESSION_COOKIE) && !sameOrigin(c, deps.config.adminHost)) {
+    if (getCookie(c, SESSION_COOKIE) && !sameOrigin(c, deps.config.adminOrigins)) {
       throw httpError(403, 'Origine refusée');
     }
     destroySession(deps, c);
@@ -273,12 +282,29 @@ export function authRoutes(deps: Deps) {
   });
 
   authed.post('/totp/disable', async (c) => {
-    const user = currentUser(c.get('principal').userId);
+    const p = c.get('principal');
+    const user = currentUser(p.userId);
     const { password } = await parseJson(c, totpDisableSchema);
     if (!(await verifyPassword(user.passwordHash, password))) {
       throw httpError(400, 'Mot de passe incorrect');
     }
     deps.db.transaction((tx) => {
+      // Same revalidation as the password route: the hash check awaited, so the session may
+      // have been revoked or the account changed in the meantime.
+      const current = tx.select().from(users).where(eq(users.id, user.id)).get();
+      const session = tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(eq(sessions.id, p.sessionId ?? ''))
+        .get();
+      if (
+        !current ||
+        !session ||
+        current.passwordHash !== user.passwordHash ||
+        current.totpSecret !== user.totpSecret
+      ) {
+        throw httpError(409, 'Votre compte a changé entre-temps, reconnectez-vous');
+      }
       tx.update(users)
         .set({ totpEnabled: false, totpSecret: null })
         .where(eq(users.id, user.id))

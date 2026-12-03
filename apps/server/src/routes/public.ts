@@ -19,7 +19,7 @@ import {
   type Meta,
   type Protection,
 } from '../public/render';
-import { parseLanding, toButton, toSocial } from '../services/links';
+import { decodeCountries, parseLanding, toButton, toSocial } from '../services/links';
 import { recordEvent } from '../services/stats';
 
 type LinkRow = typeof links.$inferSelect;
@@ -39,6 +39,8 @@ const clickPayloadSchema = z.object({
   k: z.enum(['b', 's', 'l']),
   id: z.number().int().positive(),
   l: z.number().int().positive(),
+  /** Hostname on which Turnstile was passed. */
+  h: z.string(),
   /** Fingerprint of the destination the grant was issued for. */
   v: z.string(),
   exp: z.number(),
@@ -62,18 +64,9 @@ export function buildButtonUrl(
   return u.toString();
 }
 
-function countries(row: LinkRow): string[] {
-  try {
-    const v = JSON.parse(row.geoCountries) as unknown;
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 export function geoAllowed(row: LinkRow, country: string | null): boolean {
   if (row.geoMode === 'off') return true;
-  const list = countries(row);
+  const list = decodeCountries(row.geoCountries);
   const listed = country !== null && list.includes(country);
   return row.geoMode === 'allow' ? listed : !listed;
 }
@@ -209,43 +202,36 @@ export function publicRoutes(deps: Deps) {
    * is not protected anymore. Grants are bound to its fingerprint, so editing the item
    * invalidates grants issued for the previous destination.
    */
-  function protectedTarget(
-    row: LinkRow,
-    k: 'b' | 's' | 'l',
-    id: number,
-  ): { url: string; buttonId: number | null } | null {
-    if (k === 'l') {
-      return row.id === id && row.type === 'direct' && row.protected && row.targetUrl
-        ? { url: row.targetUrl, buttonId: null }
-        : null;
-    }
-    if (k === 'b') {
-      const b = db
-        .select()
-        .from(buttons)
-        .where(and(eq(buttons.id, id), eq(buttons.linkId, row.id)))
-        .get();
-      if (!b || !b.visible || !b.protected) return null;
-      const btn = toButton(b);
-      return { url: buildButtonUrl(btn.url, btn.utm, btn.params), buttonId: b.id };
-    }
-    const so = db
-      .select()
-      .from(socials)
-      .where(and(eq(socials.id, id), eq(socials.linkId, row.id)))
-      .get();
-    return so?.protected ? { url: so.url, buttonId: null } : null;
-  }
+  type Target = { url: string; buttonId: number | null };
+  type ButtonRow = typeof buttons.$inferSelect;
+  type SocialRow = typeof socials.$inferSelect;
+
+  // Current destination of a protected item, or null when it is gone, hidden or public.
+  // Issuance (reveal) and redemption (/_c) share these, so both apply the same rules.
+  const directTarget = (row: LinkRow): Target | null =>
+    row.type === 'direct' && row.protected && row.targetUrl
+      ? { url: row.targetUrl, buttonId: null }
+      : null;
+  const buttonTarget = (b: ButtonRow | undefined): Target | null => {
+    if (!b || !b.visible || !b.protected) return null;
+    const btn = toButton(b);
+    return { url: buildButtonUrl(btn.url, btn.utm, btn.params), buttonId: b.id };
+  };
+  const socialTarget = (so: SocialRow | undefined): Target | null =>
+    so?.protected ? { url: so.url, buttonId: null } : null;
 
   const fingerprint = (url: string) => sha256(url).slice(0, 16);
 
-  function clickToken(row: LinkRow, k: 'b' | 's' | 'l', id: number): string | null {
-    const target = protectedTarget(row, k, id);
-    if (!target) return null;
+  /**
+   * Grant for one item, bound to the destination fingerprint and to the hostname that
+   * passed Turnstile: editing the item or moving the link to another domain voids it.
+   */
+  function clickToken(c: Context, row: LinkRow, k: 'b' | 's' | 'l', id: number, target: Target) {
     const payload = {
       k,
       id,
       l: row.id,
+      h: requestHost(c),
       v: fingerprint(target.url),
       exp: deps.now() + CLICK_TOKEN_TTL_MS,
     };
@@ -299,32 +285,34 @@ export function publicRoutes(deps: Deps) {
     }
 
     if (row.type === 'direct') {
-      const href = clickToken(row, 'l', row.id);
-      if (!href) return c.json({ error: 'Introuvable' }, 404);
-      return c.json({ href });
+      const target = directTarget(row);
+      if (!target) return c.json({ error: 'Introuvable' }, 404);
+      return c.json({ href: clickToken(c, row, 'l', row.id, target) });
     }
-    const refs = [
+    const items = [
       ...db
-        .select({ id: buttons.id })
+        .select()
         .from(buttons)
         .where(
           and(eq(buttons.linkId, row.id), eq(buttons.protected, true), eq(buttons.visible, true)),
         )
         .orderBy(asc(buttons.position))
         .all()
-        .map((b) => ({ k: 'b' as const, id: b.id })),
+        .flatMap((b) => {
+          const target = buttonTarget(b);
+          return target ? [{ ref: `b${b.id}`, href: clickToken(c, row, 'b', b.id, target) }] : [];
+        }),
       ...db
-        .select({ id: socials.id })
+        .select()
         .from(socials)
         .where(and(eq(socials.linkId, row.id), eq(socials.protected, true)))
         .orderBy(asc(socials.position))
         .all()
-        .map((so) => ({ k: 's' as const, id: so.id })),
+        .flatMap((so) => {
+          const target = socialTarget(so);
+          return target ? [{ ref: `s${so.id}`, href: clickToken(c, row, 's', so.id, target) }] : [];
+        }),
     ];
-    const items = refs.flatMap((r) => {
-      const href = clickToken(row, r.k, r.id);
-      return href ? [{ ref: `${r.k}${r.id}`, href }] : [];
-    });
     return c.json({ items });
   });
 
@@ -352,7 +340,27 @@ export function publicRoutes(deps: Deps) {
     }
     if (!geoAllowed(row, visitor(c).country) || !passwordOk(c, row)) return denied();
 
-    const target = protectedTarget(row, p.k, p.id);
+    if (p.h !== requestHost(c)) return denied();
+    const target =
+      p.k === 'l'
+        ? row.id === p.id
+          ? directTarget(row)
+          : null
+        : p.k === 'b'
+          ? buttonTarget(
+              db
+                .select()
+                .from(buttons)
+                .where(and(eq(buttons.id, p.id), eq(buttons.linkId, row.id)))
+                .get(),
+            )
+          : socialTarget(
+              db
+                .select()
+                .from(socials)
+                .where(and(eq(socials.id, p.id), eq(socials.linkId, row.id)))
+                .get(),
+            );
     if (!target || fingerprint(target.url) !== p.v) return denied();
     track(c, row.id, 'click', target.buttonId);
     return c.redirect(target.url, 302);

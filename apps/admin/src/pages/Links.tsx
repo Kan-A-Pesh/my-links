@@ -47,6 +47,7 @@ import {
   IconButton,
   Input,
   ListSkeleton,
+  LoadError,
   Modal,
   PageHeader,
   Toggle,
@@ -124,15 +125,14 @@ function LinkRow({
         !sortable && 'rounded-lg border border-subtle shadow-[0_8px_24px_-8px_rgb(0_0_0/0.2)]',
       )}
     >
-      <button
-        type="button"
-        aria-label={`Déplacer ${name}`}
-        className="grid size-10 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted hover:bg-surface-2 active:cursor-grabbing"
+      <IconButton
+        label={`Déplacer ${name}`}
+        className="cursor-grab touch-none active:cursor-grabbing"
         {...sortable?.attributes}
         {...sortable?.listeners}
       >
         <DotsSixVertical aria-hidden />
-      </button>
+      </IconButton>
       <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-auto">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <RouterLink to={`/links/${link.id}`} className="truncate font-medium hover:text-accent">
@@ -257,14 +257,17 @@ export function LinksPage() {
   );
   const reorder = useMutate(
     (c: Containers) => {
-      // Links are displayed per group, so positions only need to be ordered within a group.
-      const items = Object.entries(c).flatMap(([key, ids]) =>
-        ids.map((id, position) => ({
-          id,
-          groupId: key === NONE ? null : Number(key.slice(1)),
-          position,
-        })),
-      );
+      // Links are displayed per group, so positions only need to be ordered within a group,
+      // and only rows whose group or position actually changed are sent.
+      const items = Object.entries(c).flatMap(([key, ids]) => {
+        const groupId = key === NONE ? null : Number(key.slice(1));
+        return ids.flatMap((id, position) => {
+          const before = byId.get(id);
+          return before && before.groupId === groupId && before.position === position
+            ? []
+            : [{ id, groupId, position }];
+        });
+      });
       return api.post('/links/reorder', { items });
     },
     [keys.links],
@@ -409,7 +412,15 @@ export function LinksPage() {
           <Alert tone="danger">{error}</Alert>
         </div>
       )}
-      {links.isPending || groups.isPending ? (
+      {links.isError || groups.isError ? (
+        <LoadError
+          what="les liens"
+          onRetry={() => {
+            void links.refetch();
+            void groups.refetch();
+          }}
+        />
+      ) : links.isPending || groups.isPending ? (
         <ListSkeleton rows={4} />
       ) : total === 0 ? (
         <Card>

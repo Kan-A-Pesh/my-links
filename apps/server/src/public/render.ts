@@ -93,7 +93,7 @@ button.primary{height:48px;padding:0 16px;border:0;border-radius:8px;background:
 .warn .row{display:flex;gap:10px}
 .warn .row>*{flex:1}
 .ghost{height:48px;padding:0 16px;border-radius:8px;border:1px solid rgb(255 255 255 / .2);background:transparent;color:#fff;font-weight:600;font-size:15px;cursor:pointer}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:1.5s!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.locked .spin{border-right-color:currentColor;opacity:.4}}
 `;
 
 const VERIFIED_BADGE = raw(

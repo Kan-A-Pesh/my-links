@@ -273,6 +273,30 @@ describe('protected links (anti-bot)', () => {
     expect(body).not.toContain('secret.example.com');
   });
 
+  it('voids a grant when its link moves to another domain', async () => {
+    const h = await setup();
+    const { cookie, link } = await landing(h);
+    const { items } = (await json(
+      await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } }),
+    )) as {
+      items: { href: string }[];
+    };
+    const href = items[0]?.href ?? '';
+    const other = await json(
+      await h.admin('/api/v1/domains', { cookie, json: { hostname: 'other.test' } }),
+    );
+    const current = await json(await h.admin(`/api/v1/links/${link.id}`, { cookie }));
+    await h.admin(`/api/v1/links/${link.id}`, {
+      cookie,
+      method: 'PUT',
+      json: { ...current, domainId: other.id },
+    });
+    const res = await h.app.request(`http://other.test${href}`, {
+      headers: { host: 'other.test' },
+    });
+    expect(res.status).toBe(403);
+  });
+
   it('stops honouring issued grants once Turnstile is switched off', async () => {
     const h = await setup();
     const { link } = await landing(h);
