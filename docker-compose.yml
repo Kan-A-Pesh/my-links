@@ -15,7 +15,10 @@ services:
     restart: unless-stopped
     depends_on:
       - app
-    env_file: .env
+    # Only what the Caddyfile reads: app secrets stay out of the proxy container.
+    environment:
+      ADMIN_HOST: ${ADMIN_HOST}
+      ACME_EMAIL: ${ACME_EMAIL}
     ports:
       - '80:80'
       - '443:443'

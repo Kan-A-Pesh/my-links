@@ -233,6 +233,10 @@ export function landingPage(opts: {
   nonce: string;
 }): Html {
   const { landing: l, protection, nonce } = opts;
+  // Locked items without a running protection (Turnstile not configured) stay locked:
+  // say so instead of showing a spinner that never ends.
+  const unavailable =
+    !protection && [...opts.buttons, ...opts.socials].some((item) => item.href === null);
   const vars = `--btn:${l.buttonColor};--btn-text:${l.buttonTextColor};--text:${l.textColor}`;
   return html`<!doctype html>
     <html lang="fr">
@@ -274,11 +278,10 @@ export function landingPage(opts: {
                     >${b.thumbnail ? html`<img src="${b.thumbnail}" alt="" />` : ''}${b.label}</a
                   >`
                 : html`<a class="btn locked" data-p="${b.ref}" aria-disabled="true"
-                    >${b.thumbnail ? html`<img src="${b.thumbnail}" alt="" />` : ''}${b.label}<span
-                      class="spin"
-                      aria-hidden="true"
-                    ></span
-                  ></a>`,
+                    >${b.thumbnail ? html`<img src="${b.thumbnail}" alt="" />` : ''}${b.label}${
+                      protection ? html`<span class="spin" aria-hidden="true"></span>` : ''
+                    }</a
+                  >`,
             )}
           </div>
           ${
@@ -290,7 +293,11 @@ export function landingPage(opts: {
                       Activez JavaScript pour accéder à tous les liens.
                     </p></noscript
                   >`
-              : ''
+              : unavailable
+                ? html`<p class="status" role="status">
+                    Certains liens sont momentanément indisponibles.
+                  </p>`
+                : ''
           }
           <footer>my-links</footer>
         </main>

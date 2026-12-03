@@ -120,3 +120,9 @@ export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.get('principal').kind !== 'session') throw httpError(403, 'Session utilisateur requise');
   return next();
 };
+
+/** MCP is for machine clients only: browser sessions are refused. */
+export const requireApiKey: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get('principal').kind !== 'apikey') throw httpError(403, 'Clé API requise');
+  return next();
+};

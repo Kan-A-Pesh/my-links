@@ -55,6 +55,49 @@ describe('authentication', () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(3);
   });
 
+  it('does not spend the account quota on requests already refused by IP', async () => {
+    const h = await setup();
+    const from = (ip: string, email: string, password: string) =>
+      h.admin('/api/v1/auth/login', {
+        json: { email, password },
+        headers: { 'x-forwarded-for': ip },
+      });
+    for (let i = 0; i < 20; i++) await from('198.51.100.1', `nobody${i}@test.dev`, 'wrong');
+    for (let i = 0; i < 6; i++) {
+      expect((await from('198.51.100.1', 'owner@test.dev', 'wrong')).status).toBe(429);
+    }
+    expect((await from('198.51.100.2', 'owner@test.dev', PASSWORD)).status).toBe(200);
+  });
+
+  it('enables two-factor only for the secret the code was generated from', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const first = await json(await h.admin('/api/v1/auth/totp/setup', { cookie, method: 'POST' }));
+    const second = await json(await h.admin('/api/v1/auth/totp/setup', { cookie, method: 'POST' }));
+    const stale = await h.admin('/api/v1/auth/totp/confirm', {
+      cookie,
+      json: { code: totpNow(first.secret, h.clock.now) },
+    });
+    expect(stale.status).toBe(400);
+    const me = await json(await h.admin('/api/v1/auth/me', { cookie }));
+    expect(me.totpEnabled).toBe(false);
+    const ok = await h.admin('/api/v1/auth/totp/confirm', {
+      cookie,
+      json: { code: totpNow(second.secret, h.clock.now) },
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  it('rejects oversized JSON bodies before parsing them', async () => {
+    const h = await setup();
+    const res = await h.admin('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'a@b.c', password: 'x'.repeat(2 * 1024 * 1024) }),
+    });
+    expect(res.status).toBe(413);
+  });
+
   it('invalidates a pending two-factor login when the password changes', async () => {
     const h = await setup();
     const cookie = await h.login();

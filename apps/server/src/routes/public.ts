@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { getCookie, setCookie } from 'hono/cookie';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -23,6 +24,8 @@ import { recordEvent } from '../services/stats';
 
 type LinkRow = typeof links.$inferSelect;
 type DomainRow = typeof domains.$inferSelect;
+
+const tooLarge = (c: Context) => c.text('Requête trop volumineuse', 413);
 
 const CLICK_TOKEN_TTL_MS = 10 * 60 * 1000;
 const PASSWORD_COOKIE_TTL_MS = 12 * 3600 * 1000;
@@ -272,7 +275,7 @@ export function publicRoutes(deps: Deps) {
   }
 
   /* ---------------- reveal (Turnstile) ---------------- */
-  app.post('/_reveal', async (c) => {
+  app.post('/_reveal', bodyLimit({ maxSize: 8 * 1024, onError: tooLarge }), async (c) => {
     noStore(c);
     const ip = clientIp(c, config.trustProxy) ?? 'unknown';
     if (!revealLimiter.hit(ip)) return c.json({ error: 'Trop de requêtes' }, 429);
@@ -393,7 +396,7 @@ export function publicRoutes(deps: Deps) {
   });
 
   /* ---------------- password form ---------------- */
-  app.post('/:slug', async (c) => {
+  app.post('/:slug', bodyLimit({ maxSize: 4 * 1024, onError: tooLarge }), async (c) => {
     const domain = domainFor(c);
     const row = domain ? findLink(domain, c.req.param('slug')) : undefined;
     if (!row || !row.passwordHash) return notFound(c, domain);

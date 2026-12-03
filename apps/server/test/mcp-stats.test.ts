@@ -21,6 +21,26 @@ describe('MCP', () => {
     expect(res.status).toBe(401);
   });
 
+  it('refuses browser sessions: MCP needs an API key', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const res = await h.admin('/mcp', { cookie, json: { jsonrpc: '2.0', id: 1, method: 'ping' } });
+    expect(res.status).toBe(403);
+  });
+
+  it('appends groups created over MCP after the existing ones', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    await h.admin('/api/v1/groups', { cookie, json: { name: 'REST' } });
+    const { key } = await json(
+      await h.admin('/api/v1/api-keys', { cookie, json: { name: 'mcp' } }),
+    );
+    await rpc(h, key, 'tools/call', { name: 'create_group', arguments: { name: 'MCP' } });
+    const list = await json(await h.admin('/api/v1/groups', { cookie }));
+    expect(list.map((g: { name: string }) => g.name)).toEqual(['REST', 'MCP']);
+    expect(list[1].position).toBeGreaterThan(list[0].position);
+  });
+
   it('initializes, lists tools and creates a link', async () => {
     const h = await setup();
     const cookie = await h.login();

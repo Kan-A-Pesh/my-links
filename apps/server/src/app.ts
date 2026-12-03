@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { bodyLimit } from 'hono/body-limit';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { eq } from 'drizzle-orm';
 import { join } from 'node:path';
@@ -30,6 +31,15 @@ export function createApp(deps: Deps) {
     c.header('X-Frame-Options', 'DENY');
     c.header('Referrer-Policy', 'same-origin');
   });
+  // JSON bodies are small; uploads carry their own, larger limit.
+  const jsonLimit = bodyLimit({
+    maxSize: 1024 * 1024,
+    onError: (c) => c.json({ error: 'Requête trop volumineuse' }, 413),
+  });
+  admin.use('/api/v1/*', (c, next) =>
+    c.req.path === '/api/v1/uploads' ? next() : jsonLimit(c, next),
+  );
+  admin.use('/mcp', jsonLimit);
   admin.route('/api/v1/auth', authRoutes(deps));
   admin.route('/api/v1', apiRoutes(deps));
   admin.route('/mcp', mcpRoutes(deps));

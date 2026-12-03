@@ -79,19 +79,29 @@ function protectedCount(link: Link) {
   );
 }
 
-function SortableLinkRow({ link, onDelete }: { link: Link; onDelete: (l: Link) => void }) {
+function SortableLinkRow({
+  link,
+  onDelete,
+  onError,
+}: {
+  link: Link;
+  onDelete: (l: Link) => void;
+  onError: (err: unknown) => void;
+}) {
   const sortable = useSortable({ id: link.id });
-  return <LinkRow link={link} sortable={sortable} onDelete={onDelete} />;
+  return <LinkRow link={link} sortable={sortable} onDelete={onDelete} onError={onError} />;
 }
 
 function LinkRow({
   link,
   sortable,
   onDelete,
+  onError,
 }: {
   link: Link;
   sortable?: ReturnType<typeof useSortable>;
   onDelete?: (l: Link) => void;
+  onError?: (err: unknown) => void;
 }) {
   const navigate = useNavigate();
   const toggle = useMutate(
@@ -155,7 +165,7 @@ function LinkRow({
             checked={link.enabled}
             disabled={toggle.isPending}
             label={link.enabled ? `Désactiver ${name}` : `Activer ${name}`}
-            onChange={(v) => toggle.mutate(v)}
+            onChange={(v) => toggle.mutate(v, { onError })}
           />
         </div>
         <CopyButton text={linkUrl(link)} label="Copier le lien" />
@@ -186,6 +196,7 @@ function GroupSection({
   byId,
   actions,
   onDelete,
+  onError,
 }: {
   id: string;
   title: string;
@@ -193,6 +204,7 @@ function GroupSection({
   byId: Map<number, Link>;
   actions?: ReactNode;
   onDelete: (l: Link) => void;
+  onError: (err: unknown) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
@@ -208,7 +220,9 @@ function GroupSection({
           <ul ref={setNodeRef} className="min-h-14 divide-y divide-[var(--border)]">
             {ids.map((lid) => {
               const l = byId.get(lid);
-              return l ? <SortableLinkRow key={lid} link={l} onDelete={onDelete} /> : null;
+              return l ? (
+                <SortableLinkRow key={lid} link={l} onDelete={onDelete} onError={onError} />
+              ) : null;
             })}
             {ids.length === 0 && (
               <li className="px-4 py-4 text-center text-[13px] text-muted">
@@ -423,6 +437,7 @@ export function LinksPage() {
                 ids={containers[containerKey(g.id)] ?? []}
                 byId={byId}
                 onDelete={removeLink}
+                onError={onError}
                 actions={
                   <>
                     <IconButton
@@ -468,6 +483,7 @@ export function LinksPage() {
               ids={containers[NONE] ?? []}
               byId={byId}
               onDelete={removeLink}
+              onError={onError}
             />
           </div>
           <DragOverlay>

@@ -9,7 +9,8 @@ import { z } from 'zod';
 import { groupInputSchema, linkInputSchema } from '@my-links/shared';
 import type { AppEnv, Deps } from '../context';
 import { groups, links } from '../db/schema';
-import { authenticate } from '../lib/auth';
+import { authenticate, requireApiKey } from '../lib/auth';
+import { createGroup } from '../services/groups';
 import { getLink, listLinks, saveLink } from '../services/links';
 import { report, summary } from '../services/stats';
 import { dayOf } from '../lib/request';
@@ -114,14 +115,9 @@ export function mcpRoutes(deps: Deps) {
       run: () => db.select().from(groups).orderBy(asc(groups.position)).all(),
     },
     create_group: {
-      description: 'Crée un groupe de liens.',
+      description: 'Crée un groupe de liens, placé après les groupes existants.',
       input: groupInputSchema,
-      run: (a) =>
-        db
-          .insert(groups)
-          .values({ name: groupInputSchema.parse(a).name })
-          .returning()
-          .get(),
+      run: (a) => createGroup(db, groupInputSchema.parse(a).name),
     },
     list_domains: {
       description: 'Liste les domaines déclarés (domainId nécessaire pour créer un lien).',
@@ -192,7 +188,7 @@ export function mcpRoutes(deps: Deps) {
   }
 
   const app = new Hono<AppEnv>();
-  app.use('*', authenticate(deps));
+  app.use('*', authenticate(deps), requireApiKey);
   app.get('/', (c) => c.body(null, 405, { Allow: 'POST' }));
   app.delete('/', (c) => c.body(null, 405, { Allow: 'POST' }));
   app.post('/', async (c) => {

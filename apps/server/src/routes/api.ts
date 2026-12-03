@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, ne } from 'drizzle-orm';
 import {
   apiKeyInputSchema,
   domainInputSchema,
@@ -22,6 +22,7 @@ import { authenticate, requireAdmin, requireAdminSession } from '../lib/auth';
 import { randomToken, sha256 } from '../lib/crypto';
 import { httpError, parseId, parseJson } from '../lib/errors';
 import { hashPassword } from '../lib/password';
+import { createGroup } from '../services/groups';
 import { getLink, listLinks, saveLink } from '../services/links';
 import { report, summary } from '../services/stats';
 import { uploadRoutes } from './uploads';
@@ -154,19 +155,7 @@ export function apiRoutes(deps: Deps) {
 
   app.post('/groups', async (c) => {
     const { name } = await parseJson(c, groupInputSchema);
-    const max =
-      db
-        .select({ max: sql<number>`coalesce(max(${groups.position}), -1)` })
-        .from(groups)
-        .get()?.max ?? -1;
-    return c.json(
-      db
-        .insert(groups)
-        .values({ name, position: max + 1 })
-        .returning()
-        .get(),
-      201,
-    );
+    return c.json(createGroup(db, name), 201);
   });
 
   app.patch('/groups/:id', async (c) => {

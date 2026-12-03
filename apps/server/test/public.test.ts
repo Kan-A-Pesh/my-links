@@ -263,6 +263,27 @@ describe('protected links (anti-bot)', () => {
     expect((await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } })).status).toBe(503);
   });
 
+  it('tells visitors protected links are unavailable when Turnstile is not configured', async () => {
+    const h = await setup({ turnstile: false });
+    await landing(h);
+    const body = await (await h.pub('/me')).text();
+    expect(body).toContain('momentanément indisponibles');
+    expect(body).not.toContain('class="spin"');
+    expect(body).not.toContain('secret.example.com');
+  });
+
+  it('rejects oversized reveal and password bodies', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    const big = await h.pub('/_reveal', { json: { linkId: link.id, token: 'x'.repeat(20_000) } });
+    expect(big.status).toBe(413);
+    const form = await h.pub('/me', {
+      method: 'POST',
+      body: new URLSearchParams({ password: 'x'.repeat(10_000) }),
+    });
+    expect(form.status).toBe(413);
+  });
+
   it('does not reveal a link from another domain', async () => {
     const h = await setup();
     const { link } = await landing(h);

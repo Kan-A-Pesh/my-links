@@ -47,16 +47,17 @@ function toMe(u: typeof users.$inferSelect): Me {
   return { id: u.id, email: u.email, name: u.name, role: u.role, totpEnabled: u.totpEnabled };
 }
 
-function replaceBackupCodes(deps: Deps, userId: number): string[] {
+type Tx = Parameters<Parameters<Deps['db']['transaction']>[0]>[0];
+
+/** Replaces the user's recovery codes; call inside the transaction that justifies it. */
+function replaceBackupCodes(tx: Tx, userId: number): string[] {
   const codes = generateBackupCodes();
-  deps.db.transaction((tx) => {
-    tx.delete(backupCodes).where(eq(backupCodes.userId, userId)).run();
-    for (const code of codes) {
-      tx.insert(backupCodes)
-        .values({ userId, codeHash: sha256(normalizeBackupCode(code)) })
-        .run();
-    }
-  });
+  tx.delete(backupCodes).where(eq(backupCodes.userId, userId)).run();
+  for (const code of codes) {
+    tx.insert(backupCodes)
+      .values({ userId, codeHash: sha256(normalizeBackupCode(code)) })
+      .run();
+  }
   return codes;
 }
 
@@ -73,9 +74,9 @@ export function authRoutes(deps: Deps) {
     const { email, password } = await parseJson(c, loginSchema);
     // Each attempt is counted before the (slow) hash check, so parallel requests cannot
     // all slip under the limit; a success refunds the account counter.
-    const ipOk = ipLimiter.hit(ip);
-    const accountOk = accountLimiter.hit(email);
-    if (!ipOk || !accountOk) {
+    // Each attempt is counted before the (slow) hash check, so parallel requests cannot all
+    // slip under the limit. An IP that is already throttled does not spend the account quota.
+    if (!ipLimiter.hit(ip) || !accountLimiter.hit(email)) {
       throw httpError(429, 'Trop de tentatives, réessayez dans 15 minutes');
     }
     const user = deps.db.select().from(users).where(eq(users.email, email)).get();
@@ -83,17 +84,27 @@ export function authRoutes(deps: Deps) {
     if (!user || !ok) {
       throw httpError(401, 'E-mail ou mot de passe incorrect');
     }
+    // The hash check yields to other requests: if the password or 2FA changed meanwhile,
+    // the verified credentials are stale and must not open a session.
+    const current = deps.db.select().from(users).where(eq(users.id, user.id)).get();
+    if (
+      !current ||
+      current.passwordHash !== user.passwordHash ||
+      current.totpEnabled !== user.totpEnabled
+    ) {
+      throw httpError(401, 'E-mail ou mot de passe incorrect');
+    }
     accountLimiter.reset(email);
-    if (user.totpEnabled) {
+    if (current.totpEnabled) {
       const ticket = signToken(deps.config.appSecret, 'totp-ticket', {
-        uid: user.id,
-        pv: credentialVersion(user.passwordHash),
+        uid: current.id,
+        pv: credentialVersion(current.passwordHash),
         exp: deps.now() + TICKET_TTL_MS,
       });
       return c.json({ totpRequired: true, ticket });
     }
-    createSession(deps, c, user.id);
-    return c.json({ totpRequired: false, user: toMe(user) });
+    createSession(deps, c, current.id);
+    return c.json({ totpRequired: false, user: toMe(current) });
   });
 
   app.post('/login/totp', async (c) => {
@@ -203,20 +214,27 @@ export function authRoutes(deps: Deps) {
   });
 
   authed.post('/totp/confirm', async (c) => {
-    const user = currentUser(c.get('principal').userId);
     const { code } = await parseJson(c, totpConfirmSchema);
-    if (user.totpEnabled) throw httpError(409, 'La double authentification est déjà active');
-    if (!user.totpSecret || !verifyTotp(user.totpSecret, code, deps.now())) {
-      throw httpError(400, 'Code invalide');
-    }
-    deps.db.update(users).set({ totpEnabled: true }).where(eq(users.id, user.id)).run();
-    return c.json({ backupCodes: replaceBackupCodes(deps, user.id) });
+    const userId = currentUser(c.get('principal').userId).id;
+    // Read, verify and enable in one synchronous transaction: a concurrent /totp/setup
+    // cannot swap the secret between the check and the activation.
+    const codes = deps.db.transaction((tx) => {
+      const user = tx.select().from(users).where(eq(users.id, userId)).get();
+      if (!user) throw httpError(401, 'Non authentifié');
+      if (user.totpEnabled) throw httpError(409, 'La double authentification est déjà active');
+      if (!user.totpSecret || !verifyTotp(user.totpSecret, code, deps.now())) {
+        throw httpError(400, 'Code invalide');
+      }
+      tx.update(users).set({ totpEnabled: true }).where(eq(users.id, userId)).run();
+      return replaceBackupCodes(tx, userId);
+    });
+    return c.json({ backupCodes: codes });
   });
 
   authed.post('/totp/backup-codes', async (c) => {
     const user = currentUser(c.get('principal').userId);
     if (!user.totpEnabled) throw httpError(409, 'Activez d’abord la double authentification');
-    return c.json({ backupCodes: replaceBackupCodes(deps, user.id) });
+    return c.json({ backupCodes: deps.db.transaction((tx) => replaceBackupCodes(tx, user.id)) });
   });
 
   authed.post('/totp/disable', async (c) => {
