@@ -6,32 +6,38 @@ import { PageHeader, Select } from '../components/ui';
 
 export function AnalyticsPage() {
   const [params, setParams] = useSearchParams();
-  const [days, setDays] = useState(30);
   const [hideBots, setHideBots] = useState(true);
   const links = useLinks();
   const groups = useGroups();
   const linkId = Number(params.get('link')) || undefined;
   const groupId = Number(params.get('group')) || undefined;
+  const days = Number(params.get('days')) || 30;
   const stats = useStats({ ...rangeFromDays(days), linkId, groupId, hideBots });
 
   const scope = linkId ? `link:${linkId}` : groupId ? `group:${groupId}` : '';
-  function setScope(v: string) {
-    const [kind, id] = v.split(':');
-    setParams(kind === 'link' ? { link: id ?? '' } : kind === 'group' ? { group: id ?? '' } : {});
+
+  function update(next: { scope?: string; days?: number }) {
+    const p = new URLSearchParams();
+    const [kind, id] = (next.scope ?? scope).split(':');
+    if (kind === 'link' && id) p.set('link', id);
+    if (kind === 'group' && id) p.set('group', id);
+    const d = next.days ?? days;
+    if (d !== 30) p.set('days', String(d));
+    setParams(p);
   }
 
   return (
     <>
       <PageHeader
         title="Statistiques"
-        description="Analytics par lien ou par groupe"
+        description="Par lien ou par groupe, sur la période choisie."
         actions={
           <>
             <Select
               aria-label="Périmètre"
-              className="h-10 w-60"
+              className="w-full sm:w-60"
               value={scope}
-              onChange={(e) => setScope(e.target.value)}
+              onChange={(e) => update({ scope: e.target.value })}
             >
               <option value="">Tous les liens</option>
               {(groups.data?.length ?? 0) > 0 && (
@@ -51,12 +57,12 @@ export function AnalyticsPage() {
                 ))}
               </optgroup>
             </Select>
-            <PeriodTabs value={days} onChange={setDays} />
+            <PeriodTabs value={days} onChange={(d) => update({ days: d })} />
             <BotToggle value={hideBots} onChange={setHideBots} />
           </>
         }
       />
-      <ReportBody report={stats.data} loading={stats.isPending} showPerLink={!linkId} />
+      <ReportBody report={stats.data} showPerLink={!linkId} />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from '@phosphor-icons/react';
 import type { Me } from '@my-links/shared';
 import { api, errorMessage } from '../lib/api';
 import { keys } from '../lib/hooks';
@@ -13,7 +13,7 @@ function BackupCodes({ codes }: { codes: string[] }) {
         Conservez ces codes de secours en lieu sûr. Chacun permet une seule connexion si vous perdez
         votre téléphone.
       </Alert>
-      <ul className="grid grid-cols-2 gap-2 rounded-xl border border-subtle bg-surface-2 p-3 font-mono text-sm sm:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-2 rounded-lg bg-surface-2 p-4 font-mono text-sm sm:grid-cols-5">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
@@ -127,7 +127,7 @@ export function ProfilePage({ me }: { me: Me }) {
             actions={
               me.totpEnabled ? (
                 <Badge tone="success">
-                  <ShieldCheck className="size-3" /> Activée
+                  <ShieldCheck size={12} aria-hidden /> Activée
                 </Badge>
               ) : (
                 <Badge>Désactivée</Badge>
@@ -181,7 +181,9 @@ export function ProfilePage({ me }: { me: Me }) {
                 <img
                   src={setup.qr}
                   alt="QR code à scanner avec votre application d’authentification"
-                  className="size-44 rounded-xl bg-white p-2"
+                  width={176}
+                  height={176}
+                  className="size-44 rounded-lg bg-white p-2"
                 />
                 <div className="flex flex-1 flex-col gap-3">
                   <p className="text-sm text-muted">

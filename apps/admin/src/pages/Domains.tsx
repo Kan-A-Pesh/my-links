@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Globe, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Globe, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import type { Domain } from '@my-links/shared';
 import { api, errorMessage } from '../lib/api';
 import { keys, useDomains, useMutate, useSystem } from '../lib/hooks';
@@ -14,7 +14,8 @@ import {
   Input,
   Modal,
   PageHeader,
-  Spinner,
+  ListSkeleton,
+  useConfirm,
 } from '../components/ui';
 
 interface DomainForm {
@@ -29,6 +30,7 @@ export function DomainsPage({ canEdit }: { canEdit: boolean }) {
   const system = useSystem();
   const [form, setForm] = useState<DomainForm | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
   const save = useMutate(
     (f: DomainForm) => {
       const body = {
@@ -63,7 +65,7 @@ export function DomainsPage({ canEdit }: { canEdit: boolean }) {
         actions={
           canEdit && (
             <Button variant="primary" onClick={() => edit()}>
-              <Plus className="size-4" /> Ajouter un domaine
+              <Plus aria-hidden /> Ajouter un domaine
             </Button>
           )
         }
@@ -84,11 +86,11 @@ export function DomainsPage({ canEdit }: { canEdit: boolean }) {
         </div>
       )}
       {domains.isPending ? (
-        <Spinner />
+        <ListSkeleton />
       ) : (domains.data?.length ?? 0) === 0 ? (
         <Card>
           <EmptyState
-            icon={<Globe className="size-5" />}
+            icon={<Globe size={20} aria-hidden />}
             title="Aucun domaine"
             text="Ajoutez le domaine sur lequel vos liens seront publiés, par exemple liens.mondomaine.com."
             action={
@@ -108,8 +110,8 @@ export function DomainsPage({ canEdit }: { canEdit: boolean }) {
                 key={d.id}
                 className="flex items-center gap-4 border-t border-subtle px-5 py-4 first:border-t-0"
               >
-                <div className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent">
-                  <Globe className="size-4" />
+                <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted">
+                  <Globe aria-hidden />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{d.hostname}</p>
@@ -124,17 +126,21 @@ export function DomainsPage({ canEdit }: { canEdit: boolean }) {
                 {canEdit && (
                   <>
                     <IconButton label="Modifier" onClick={() => edit(d)}>
-                      <Pencil className="size-4" />
+                      <PencilSimple aria-hidden />
                     </IconButton>
                     <IconButton
                       label="Supprimer"
                       className="hover:text-danger"
-                      onClick={() => {
-                        if (confirm(`Supprimer ${d.hostname} ?`))
-                          remove.mutate(d.id, { onError: (e) => setError(errorMessage(e)) });
+                      onClick={async () => {
+                        const ok = await confirm.ask({
+                          title: 'Supprimer ce domaine ?',
+                          message: `${d.hostname} ne servira plus aucun lien.`,
+                          confirmLabel: 'Supprimer le domaine',
+                        });
+                        if (ok) remove.mutate(d.id, { onError: (e) => setError(errorMessage(e)) });
                       }}
                     >
-                      <Trash2 className="size-4" />
+                      <Trash aria-hidden />
                     </IconButton>
                   </>
                 )}
@@ -211,6 +217,7 @@ export function DomainsPage({ canEdit }: { canEdit: boolean }) {
           </div>
         )}
       </Modal>
+      {confirm.dialog}
     </>
   );
 }

@@ -1,6 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { IconContext } from '@phosphor-icons/react';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '@fontsource/instrument-serif';
 import { App } from './App';
 import './index.css';
 
@@ -13,7 +17,9 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <App />
+        <IconContext.Provider value={{ size: 16, weight: 'bold' }}>
+          <App />
+        </IconContext.Provider>
       </QueryClientProvider>
     </StrictMode>,
   );

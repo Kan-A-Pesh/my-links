@@ -53,42 +53,45 @@ export function contentSecurityPolicy(nonce: string): string {
 const BASE_CSS = `
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
-body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text,#fff);background:#0b1026;-webkit-font-smoothing:antialiased}
+body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--text,#fff);background:#10132a;-webkit-font-smoothing:antialiased;font-synthesis:none;line-height:1.5}
+a,button,input{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .bg{position:fixed;inset:0;z-index:-1;overflow:hidden}
 .bg>img,.bg>video{width:100%;height:100%;object-fit:cover;transform:scale(1.08)}
-.bg::after{content:"";position:absolute;inset:0;background:rgba(5,8,25,.35)}
-main{max-width:520px;margin:0 auto;padding:48px 20px 40px;display:flex;flex-direction:column;align-items:center;gap:16px}
-.avatar{width:104px;height:104px;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,.85);box-shadow:0 10px 30px rgba(0,0,0,.35)}
-h1{font-size:22px;font-weight:700;margin:4px 0 0;display:flex;align-items:center;gap:6px;text-align:center}
+.bg::after{content:"";position:absolute;inset:0;background:rgb(8 10 24 / .35)}
+main{max-width:520px;margin:0 auto;padding:56px 20px max(40px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:16px}
+.avatar{width:96px;height:96px;border-radius:50%;object-fit:cover;outline:1px solid rgb(255 255 255 / .1);outline-offset:-1px}
+h1{font-size:22px;font-weight:650;margin:4px 0 0;display:flex;align-items:center;gap:6px;text-align:center;text-wrap:balance}
 .badge{width:20px;height:20px;flex:none}
-.bio{margin:0;text-align:center;opacity:.9;line-height:1.45;white-space:pre-line;font-size:15px}
-.socials{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:4px 0}
-.socials a{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);backdrop-filter:blur(8px);color:inherit;transition:transform .15s}
-.socials a:hover{transform:translateY(-2px)}
+.bio{margin:0;text-align:center;opacity:.85;white-space:pre-line;font-size:15px;text-wrap:pretty}
+.socials{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:4px 0}
+.socials a{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgb(255 255 255 / .12);color:inherit;transition:background-color .15s ease-out}
 .socials svg{width:20px;height:20px;fill:currentColor}
-.buttons{width:100%;display:flex;flex-direction:column;gap:12px;margin-top:6px}
-.btn{position:relative;display:flex;align-items:center;justify-content:center;min-height:58px;padding:10px 60px;border-radius:18px;background:var(--btn);color:var(--btn-text);text-decoration:none;font-weight:600;font-size:15px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform .15s,opacity .3s}
-.btn:hover{transform:translateY(-2px)}
-.btn img{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:12px;object-fit:cover}
-.locked{cursor:progress;opacity:.75}
+.buttons{width:100%;display:flex;flex-direction:column;gap:12px;margin-top:8px}
+.btn{position:relative;display:flex;align-items:center;justify-content:center;min-height:56px;padding:10px 60px;border-radius:14px;background:var(--btn);color:var(--btn-text);text-decoration:none;font-weight:600;font-size:15px;text-align:center;text-wrap:balance;transition:transform .15s ease-out,opacity .2s ease-out}
+.btn:active{transform:scale(.98)}
+.btn img{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:8px;object-fit:cover;outline:1px solid rgb(255 255 255 / .1);outline-offset:-1px}
+@media (hover:hover) and (pointer:fine){.btn:hover{opacity:.92}.socials a:hover{background:rgb(255 255 255 / .2)}}
+.locked{cursor:progress;opacity:.7}
 .locked .spin{position:absolute;right:18px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.socials a.locked{opacity:.5}
-.status{font-size:13px;opacity:.8;text-align:center;min-height:1em}
+.socials a.locked{opacity:.45}
+.status{font-size:13px;opacity:.8;text-align:center;min-height:1.5em;margin:0}
 #ml-ts{display:flex;justify-content:center}
-footer{margin-top:24px;font-size:12px;opacity:.55}
+footer{margin-top:24px;font-size:12px;opacity:.5}
 footer a{color:inherit}
-.card{max-width:420px;margin:12vh auto;padding:32px 28px;border-radius:24px;background:rgba(255,255,255,.08);backdrop-filter:blur(12px);text-align:center;display:flex;flex-direction:column;gap:14px}
+.page{min-height:100dvh;display:grid;place-items:center;padding:20px}
+.card{width:100%;max-width:400px;padding:32px 28px;border-radius:12px;background:#171b36;border:1px solid rgb(255 255 255 / .08);text-align:center;display:flex;flex-direction:column;gap:16px}
 .card h1{justify-content:center}
-.card p{margin:0;opacity:.85;line-height:1.5}
-input[type=password]{width:100%;padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;font-size:15px}
-button.primary{padding:14px 16px;border:0;border-radius:14px;background:#7c3aed;color:#fff;font-weight:600;font-size:15px;cursor:pointer}
+.card p{margin:0;opacity:.8;text-wrap:pretty}
+input[type=password]{width:100%;height:48px;padding:0 14px;border-radius:8px;border:1px solid rgb(255 255 255 / .16);background:rgb(0 0 0 / .2);color:#fff;font-size:16px}
+button.primary{height:48px;padding:0 16px;border:0;border-radius:8px;background:#6d3fd1;color:#fff;font-weight:600;font-size:15px;cursor:pointer}
 .err{color:#fca5a5;font-size:14px}
-.warn{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:rgba(5,8,25,.82);backdrop-filter:blur(18px)}
-.warn .card{margin:0}
+.warn{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:rgb(8 10 24 / .85);backdrop-filter:blur(16px)}
 .warn .row{display:flex;gap:10px}
 .warn .row>*{flex:1}
-.ghost{padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;font-weight:600;font-size:15px;cursor:pointer;text-decoration:none}
+.ghost{height:48px;padding:0 16px;border-radius:8px;border:1px solid rgb(255 255 255 / .2);background:transparent;color:#fff;font-weight:600;font-size:15px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:1.5s!important}}
 `;
 
 const VERIFIED_BADGE = raw(
@@ -97,7 +100,7 @@ const VERIFIED_BADGE = raw(
 
 function socialIcon(network: SocialNetwork) {
   return raw(
-    `<svg viewBox="0 0 24 24" fill-rule="evenodd" aria-hidden="true"><path d="${SOCIAL_ICON_PATHS[network]}"/></svg>`,
+    `<svg viewBox="0 0 24 24"${network === 'fansly' ? ' fill-rule="evenodd"' : ''} aria-hidden="true"><path d="${SOCIAL_ICON_PATHS[network]}"/></svg>`,
   );
 }
 
@@ -303,13 +306,16 @@ export function verifyPage(opts: { meta: Meta; protection: Protection; nonce: st
         ${head(opts.meta, '', true)}
       </head>
       <body>
-        <div class="bg" style="background:linear-gradient(160deg,#0f1535,#3b1d7a)"></div>
-        <div class="card" role="status">
-          <h1>Redirection…</h1>
-          <div id="ml-ts"></div>
-          <p class="status" id="ml-status" aria-live="polite">Vérification de votre navigateur</p>
-          <noscript><p>Vérification requise : activez JavaScript pour continuer.</p></noscript>
-        </div>
+        <main class="page">
+          <div class="card" role="status">
+            <h1>Redirection…</h1>
+            <div id="ml-ts"></div>
+            <p class="status" id="ml-status" aria-live="polite">
+              Vérification de votre navigateur…
+            </p>
+            <noscript><p>Vérification requise : activez JavaScript pour continuer.</p></noscript>
+          </div>
+        </main>
         ${protectionScript(opts.protection, opts.nonce)}
       </body>
     </html>`;
@@ -322,21 +328,22 @@ export function passwordPage(opts: { meta: Meta; error: string | null; action: s
         ${head(opts.meta, '', true)}
       </head>
       <body>
-        <div class="bg" style="background:linear-gradient(160deg,#0f1535,#3b1d7a)"></div>
-        <form class="card" method="post" action="${opts.action}">
-          <h1>Lien protégé</h1>
-          <p>Saisissez le mot de passe pour continuer.</p>
-          <input
-            type="password"
-            name="password"
-            autocomplete="current-password"
-            required
-            autofocus
-            aria-label="Mot de passe"
-          />
-          ${opts.error ? html`<p class="err" role="alert">${opts.error}</p>` : ''}
-          <button class="primary" type="submit">Continuer</button>
-        </form>
+        <main class="page">
+          <form class="card" method="post" action="${opts.action}">
+            <h1>Lien protégé</h1>
+            <p>Saisissez le mot de passe pour continuer.</p>
+            <input
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              required
+              autofocus
+              aria-label="Mot de passe"
+            />
+            ${opts.error ? html`<p class="err" role="alert">${opts.error}</p>` : ''}
+            <button class="primary" type="submit">Continuer</button>
+          </form>
+        </main>
       </body>
     </html>`;
 }
@@ -348,11 +355,12 @@ export function messagePage(title: string, text: string): Html {
         ${head({ title, description: '', image: null, url: '' }, '', true)}
       </head>
       <body>
-        <div class="bg" style="background:linear-gradient(160deg,#0f1535,#3b1d7a)"></div>
-        <div class="card">
-          <h1>${title}</h1>
-          <p>${text}</p>
-        </div>
+        <main class="page">
+          <div class="card">
+            <h1>${title}</h1>
+            <p>${text}</p>
+          </div>
+        </main>
       </body>
     </html>`;
 }

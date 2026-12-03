@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router';
 import {
   DndContext,
@@ -24,19 +24,18 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   ArrowDown,
   ArrowUp,
-  BarChart3,
+  ChartBar,
   Check,
   Copy,
+  DotsSixVertical,
   FolderPlus,
-  GripVertical,
-  Link2,
+  LinkSimple,
   Lock,
-  Pencil,
+  PencilSimple,
   Plus,
-  Shield,
-  ShieldOff,
-  Trash2,
-} from 'lucide-react';
+  ShieldCheck,
+  Trash,
+} from '@phosphor-icons/react';
 import type { Group, Link } from '@my-links/shared';
 import { api, errorMessage } from '../lib/api';
 import { keys, linkUrl, useGroups, useLinks, useMutate } from '../lib/hooks';
@@ -49,10 +48,13 @@ import {
   Field,
   IconButton,
   Input,
+  ListSkeleton,
   Modal,
   PageHeader,
-  Spinner,
-  cx,
+  Toggle,
+  buttonClass,
+  cn,
+  useConfirm,
 } from '../components/ui';
 
 const NONE = 'none';
@@ -75,128 +77,120 @@ function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <IconButton
-      label={done ? 'Copié' : 'Copier le lien'}
+      label={done ? 'Lien copié' : 'Copier le lien'}
       onClick={async () => {
-        await navigator.clipboard.writeText(text).catch(() => undefined);
+        await navigator.clipboard.writeText(text);
         setDone(true);
         setTimeout(() => setDone(false), 1500);
       }}
     >
-      {done ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+      {done ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
     </IconButton>
   );
 }
 
-function SortableLinkRow({ link }: { link: Link }) {
-  const sortable = useSortable({ id: link.id });
-  return <LinkRow link={link} sortable={sortable} />;
+function protectedCount(link: Link) {
+  if (link.type === 'direct') return link.protected ? 1 : 0;
+  return (
+    link.buttons.filter((b) => b.protected).length + link.socials.filter((s) => s.protected).length
+  );
 }
 
-function LinkRow({ link, sortable }: { link: Link; sortable?: ReturnType<typeof useSortable> }) {
+function SortableLinkRow({ link, onDelete }: { link: Link; onDelete: (l: Link) => void }) {
+  const sortable = useSortable({ id: link.id });
+  return <LinkRow link={link} sortable={sortable} onDelete={onDelete} />;
+}
+
+function LinkRow({
+  link,
+  sortable,
+  onDelete,
+}: {
+  link: Link;
+  sortable?: ReturnType<typeof useSortable>;
+  onDelete?: (l: Link) => void;
+}) {
   const navigate = useNavigate();
-  const overlay = !sortable;
   const toggle = useMutate(
     (enabled: boolean) => api.patch(`/links/${link.id}/enabled`, { enabled }),
     [keys.links],
   );
-  const remove = useMutate(() => api.del(`/links/${link.id}`), [keys.links]);
   const style = sortable
     ? { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition }
     : undefined;
-  const protectedCount =
-    link.type === 'direct'
-      ? link.protected
-        ? 1
-        : 0
-      : link.buttons.filter((b) => b.protected).length +
-        link.socials.filter((s) => s.protected).length;
+  const count = protectedCount(link);
+  const name = link.title || `/${link.slug}`;
 
   return (
     <li
       ref={sortable?.setNodeRef}
       style={style}
-      className={cx(
-        'flex items-center gap-3 border-t border-subtle bg-surface px-3 py-3 first:border-t-0 sm:px-4',
+      className={cn(
+        'flex flex-wrap items-center gap-x-2 gap-y-1 bg-surface py-3 pr-2 pl-1 sm:flex-nowrap sm:pr-3',
         sortable?.isDragging && 'opacity-40',
-        overlay && 'rounded-xl border shadow-xl',
+        !sortable && 'rounded-lg border border-subtle shadow-[0_8px_24px_-8px_rgb(0_0_0/0.2)]',
       )}
     >
       <button
         type="button"
-        aria-label={`Déplacer ${link.title || link.slug}`}
-        className="grid size-8 shrink-0 cursor-grab place-items-center rounded-lg text-muted hover:bg-surface-2 active:cursor-grabbing"
+        aria-label={`Déplacer ${name}`}
+        className="grid size-10 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted hover:bg-surface-2 active:cursor-grabbing"
         {...sortable?.attributes}
         {...sortable?.listeners}
       >
-        <GripVertical className="size-4" />
+        <DotsSixVertical aria-hidden />
       </button>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-auto">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <RouterLink to={`/links/${link.id}`} className="truncate font-medium hover:text-accent">
-            {link.title || `/${link.slug}`}
+            {name}
           </RouterLink>
-          <Badge tone={link.type === 'landing' ? 'accent' : 'neutral'}>
-            {link.type === 'landing' ? 'Landing page' : 'Lien direct'}
-          </Badge>
-          {protectedCount > 0 ? (
+          <Badge>{link.type === 'landing' ? 'Landing page' : 'Lien direct'}</Badge>
+          {count > 0 ? (
             <Badge tone="success">
-              <Shield className="size-3" aria-hidden /> Protégé
-              {link.type === 'landing' ? ` · ${protectedCount}` : ''}
+              <ShieldCheck size={12} aria-hidden />
+              {link.type === 'landing' ? `${count} protégé${count > 1 ? 's' : ''}` : 'Protégé'}
             </Badge>
           ) : (
-            <Badge>
-              <ShieldOff className="size-3" aria-hidden /> Public
-            </Badge>
+            <Badge>Public</Badge>
           )}
           {link.hasPassword && (
             <Badge tone="warning">
-              <Lock className="size-3" aria-hidden /> Mot de passe
+              <Lock size={12} aria-hidden /> Mot de passe
             </Badge>
           )}
-          {link.geoMode !== 'off' && <Badge>Geo</Badge>}
+          {link.geoMode !== 'off' && <Badge>Pays filtrés</Badge>}
         </div>
-        <p className="mt-0.5 truncate text-[13px] text-muted">
+        <p className="mt-0.5 truncate font-mono text-[12px] text-muted" translate="no">
           {link.hostname}/{link.slug}
-          {link.note && <span className="ml-2 italic">— {link.note}</span>}
         </p>
+        {link.note && <p className="mt-0.5 truncate text-[13px] text-muted">{link.note}</p>}
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={link.enabled}
-        aria-label={link.enabled ? 'Désactiver le lien' : 'Activer le lien'}
-        disabled={toggle.isPending}
-        onClick={() => toggle.mutate(!link.enabled)}
-        className={cx(
-          'relative h-6 w-11 shrink-0 rounded-full transition-colors duration-150',
-          link.enabled ? 'bg-accent' : 'bg-surface-2 ring-1 ring-inset ring-[var(--border)]',
-        )}
-      >
-        <span
-          className={cx(
-            'absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform duration-150',
-            link.enabled && 'translate-x-5',
-          )}
-        />
-      </button>
-      <div className="hidden items-center sm:flex">
+      <div className="ml-11 flex items-center sm:ml-0">
+        <div className="mr-2 grid h-10 place-items-center px-1">
+          <Toggle
+            checked={link.enabled}
+            disabled={toggle.isPending}
+            label={link.enabled ? `Désactiver ${name}` : `Activer ${name}`}
+            onChange={(v) => toggle.mutate(v)}
+          />
+        </div>
         <CopyButton text={linkUrl(link)} />
         <IconButton label="Statistiques" onClick={() => navigate(`/analytics?link=${link.id}`)}>
-          <BarChart3 className="size-4" />
+          <ChartBar aria-hidden />
         </IconButton>
         <IconButton label="Modifier" onClick={() => navigate(`/links/${link.id}`)}>
-          <Pencil className="size-4" />
+          <PencilSimple aria-hidden />
         </IconButton>
-        <IconButton
-          label="Supprimer"
-          className="hover:text-danger"
-          onClick={() => {
-            if (confirm(`Supprimer « ${link.title || link.slug} » et ses statistiques ?`))
-              remove.mutate(undefined);
-          }}
-        >
-          <Trash2 className="size-4" />
-        </IconButton>
+        {onDelete && (
+          <IconButton
+            label="Supprimer"
+            className="hover:text-danger"
+            onClick={() => onDelete(link)}
+          >
+            <Trash aria-hidden />
+          </IconButton>
+        )}
       </div>
     </li>
   );
@@ -208,39 +202,40 @@ function GroupSection({
   ids,
   byId,
   actions,
+  onDelete,
 }: {
   id: string;
   title: string;
   ids: number[];
   byId: Map<number, Link>;
-  actions?: React.ReactNode;
+  actions?: ReactNode;
+  onDelete: (l: Link) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
-    <Card
-      className={cx(
-        'overflow-hidden transition-shadow duration-150',
-        isOver && 'ring-2 ring-accent/40',
-      )}
-    >
-      <header className="flex items-center justify-between gap-3 border-b border-subtle bg-surface-2/60 px-4 py-2.5">
-        <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">
-          {title} <span className="tabular ml-1 font-normal">({ids.length})</span>
+    <section className="flex flex-col gap-2">
+      <header className="flex items-center justify-between gap-3 pl-1">
+        <h2 className="text-sm font-semibold">
+          {title} <span className="tabular font-normal text-muted">{ids.length}</span>
         </h2>
         {actions && <div className="flex items-center">{actions}</div>}
       </header>
-      <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
-        <ul ref={setNodeRef} className="min-h-12">
-          {ids.map((lid) => {
-            const l = byId.get(lid);
-            return l ? <SortableLinkRow key={lid} link={l} /> : null;
-          })}
-          {ids.length === 0 && (
-            <li className="px-4 py-4 text-center text-[13px] text-muted">Glissez des liens ici</li>
-          )}
-        </ul>
-      </SortableContext>
-    </Card>
+      <Card className={cn('overflow-hidden', isOver && 'border-accent')}>
+        <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
+          <ul ref={setNodeRef} className="min-h-14 divide-y divide-[var(--border)]">
+            {ids.map((lid) => {
+              const l = byId.get(lid);
+              return l ? <SortableLinkRow key={lid} link={l} onDelete={onDelete} /> : null;
+            })}
+            {ids.length === 0 && (
+              <li className="px-4 py-4 text-center text-[13px] text-muted">
+                Déposez des liens ici.
+              </li>
+            )}
+          </ul>
+        </SortableContext>
+      </Card>
+    </section>
   );
 }
 
@@ -248,6 +243,7 @@ export function LinksPage() {
   const navigate = useNavigate();
   const links = useLinks();
   const groups = useGroups();
+  const confirm = useConfirm();
   const [containers, setContainers] = useState<Containers>({});
   const [activeId, setActiveId] = useState<number | null>(null);
   const [groupModal, setGroupModal] = useState<{ id: number | null; name: string } | null>(null);
@@ -288,6 +284,27 @@ export function LinksPage() {
     (ids: number[]) => api.post('/groups/reorder', { ids }),
     [keys.groups],
   );
+  const deleteLink = useMutate((id: number) => api.del(`/links/${id}`), [keys.links]);
+
+  const onError = (err: unknown) => setError(errorMessage(err));
+
+  async function removeLink(link: Link) {
+    const ok = await confirm.ask({
+      title: 'Supprimer ce lien ?',
+      message: `« ${link.title || link.slug} » et toutes ses statistiques seront supprimés définitivement.`,
+      confirmLabel: 'Supprimer le lien',
+    });
+    if (ok) deleteLink.mutate(link.id, { onError });
+  }
+
+  async function removeGroup(g: Group) {
+    const ok = await confirm.ask({
+      title: 'Supprimer ce groupe ?',
+      message: `Le groupe « ${g.name} » sera supprimé. Ses liens sont conservés, sans groupe.`,
+      confirmLabel: 'Supprimer le groupe',
+    });
+    if (ok) deleteGroup.mutate(g.id, { onError });
+  }
 
   const find = (id: string | number): string | undefined =>
     typeof id === 'string' && id in containers
@@ -324,64 +341,66 @@ export function LinksPage() {
       const list = containers[c] ?? [];
       const oldIndex = list.indexOf(Number(active.id));
       const newIndex = list.indexOf(Number(over.id));
-      if (oldIndex !== newIndex && newIndex >= 0)
+      if (oldIndex !== newIndex && newIndex >= 0) {
         next = { ...containers, [c]: arrayMove(list, oldIndex, newIndex) };
+      }
     }
     setContainers(next);
     // Group order drives the position offset so the flat order stays stable.
     const ordered: Containers = { [NONE]: next[NONE] ?? [] };
     for (const g of groups.data ?? []) ordered[containerKey(g.id)] = next[containerKey(g.id)] ?? [];
-    reorder.mutate(ordered, { onError: (err) => setError(errorMessage(err)) });
+    reorder.mutate(ordered, { onError });
   }
 
   const activeLink = activeId !== null ? byId.get(activeId) : undefined;
-  if (links.isPending || groups.isPending) return <Spinner />;
   const groupList = groups.data ?? [];
   const total = links.data?.length ?? 0;
 
   function swapGroup(index: number, dir: -1 | 1) {
-    const ids = groupList.map((g) => g.id);
     const j = index + dir;
-    if (j < 0 || j >= ids.length) return;
-    moveGroup.mutate(arrayMove(ids, index, j));
+    if (j < 0 || j >= groupList.length) return;
+    moveGroup.mutate(
+      arrayMove(
+        groupList.map((g) => g.id),
+        index,
+        j,
+      ),
+      { onError },
+    );
   }
 
   return (
     <>
       <PageHeader
         title="Liens"
-        description="Glissez-déposez pour ranger vos liens dans des groupes."
+        description="Glissez-déposez les liens pour les ranger dans des groupes."
         actions={
           <>
             <Button onClick={() => setGroupModal({ id: null, name: '' })}>
-              <FolderPlus className="size-4" /> Nouveau groupe
+              <FolderPlus aria-hidden /> Nouveau groupe
             </Button>
-            <RouterLink
-              to="/links/new"
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-accent-hover"
-            >
-              <Plus className="size-4" /> Nouveau lien
+            <RouterLink to="/links/new" className={buttonClass('primary')}>
+              <Plus aria-hidden /> Nouveau lien
             </RouterLink>
           </>
         }
       />
       {error && (
-        <div className="mb-4">
+        <div className="mb-6">
           <Alert tone="danger">{error}</Alert>
         </div>
       )}
-      {total === 0 ? (
+      {links.isPending || groups.isPending ? (
+        <ListSkeleton rows={4} />
+      ) : total === 0 ? (
         <Card>
           <EmptyState
-            icon={<Link2 className="size-5" />}
+            icon={<LinkSimple size={20} aria-hidden />}
             title="Aucun lien pour l’instant"
             text="Créez une landing page « link in bio » ou un lien direct sur l’un de vos domaines."
             action={
-              <RouterLink
-                to="/links/new"
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover"
-              >
-                <Plus className="size-4" /> Créer un lien
+              <RouterLink to="/links/new" className={buttonClass('primary')}>
+                <Plus aria-hidden /> Créer un lien
               </RouterLink>
             }
           />
@@ -395,7 +414,7 @@ export function LinksPage() {
           onDragEnd={onDragEnd}
           onDragCancel={() => setActiveId(null)}
         >
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-8">
             {groupList.map((g, i) => (
               <GroupSection
                 key={g.id}
@@ -403,6 +422,7 @@ export function LinksPage() {
                 title={g.name}
                 ids={containers[containerKey(g.id)] ?? []}
                 byId={byId}
+                onDelete={removeLink}
                 actions={
                   <>
                     <IconButton
@@ -410,40 +430,33 @@ export function LinksPage() {
                       disabled={i === 0}
                       onClick={() => swapGroup(i, -1)}
                     >
-                      <ArrowUp className="size-4" />
+                      <ArrowUp aria-hidden />
                     </IconButton>
                     <IconButton
                       label="Descendre le groupe"
                       disabled={i === groupList.length - 1}
                       onClick={() => swapGroup(i, 1)}
                     >
-                      <ArrowDown className="size-4" />
+                      <ArrowDown aria-hidden />
                     </IconButton>
                     <IconButton
                       label="Statistiques du groupe"
                       onClick={() => navigate(`/analytics?group=${g.id}`)}
                     >
-                      <BarChart3 className="size-4" />
+                      <ChartBar aria-hidden />
                     </IconButton>
                     <IconButton
-                      label="Renommer"
+                      label="Renommer le groupe"
                       onClick={() => setGroupModal({ id: g.id, name: g.name })}
                     >
-                      <Pencil className="size-4" />
+                      <PencilSimple aria-hidden />
                     </IconButton>
                     <IconButton
                       label="Supprimer le groupe"
                       className="hover:text-danger"
-                      onClick={() => {
-                        if (
-                          confirm(
-                            `Supprimer le groupe « ${g.name} » ? Ses liens seront conservés sans groupe.`,
-                          )
-                        )
-                          deleteGroup.mutate(g.id);
-                      }}
+                      onClick={() => removeGroup(g)}
                     >
-                      <Trash2 className="size-4" />
+                      <Trash aria-hidden />
                     </IconButton>
                   </>
                 }
@@ -454,6 +467,7 @@ export function LinksPage() {
               title={groupList.length ? 'Sans groupe' : 'Tous les liens'}
               ids={containers[NONE] ?? []}
               byId={byId}
+              onDelete={removeLink}
             />
           </div>
           <DragOverlay>
@@ -475,31 +489,38 @@ export function LinksPage() {
               Annuler
             </Button>
             <Button
+              type="submit"
+              form="group-form"
               variant="primary"
               loading={saveGroup.isPending}
               disabled={!groupModal?.name.trim()}
-              onClick={() =>
-                groupModal &&
-                saveGroup.mutate(groupModal, {
-                  onSuccess: () => setGroupModal(null),
-                  onError: (err) => setError(errorMessage(err)),
-                })
-              }
             >
-              Enregistrer
+              {groupModal?.id ? 'Renommer' : 'Créer le groupe'}
             </Button>
           </>
         }
       >
-        <Field label="Nom du groupe" htmlFor="group-name">
-          <Input
-            id="group-name"
-            autoFocus
-            value={groupModal?.name ?? ''}
-            onChange={(e) => setGroupModal((g) => (g ? { ...g, name: e.target.value } : g))}
-          />
-        </Field>
+        <form
+          id="group-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (groupModal)
+              saveGroup.mutate(groupModal, { onSuccess: () => setGroupModal(null), onError });
+          }}
+        >
+          <Field label="Nom du groupe" htmlFor="group-name">
+            <Input
+              id="group-name"
+              name="group-name"
+              autoComplete="off"
+              placeholder="Promotions…"
+              value={groupModal?.name ?? ''}
+              onChange={(e) => setGroupModal((g) => (g ? { ...g, name: e.target.value } : g))}
+            />
+          </Field>
+        </form>
       </Modal>
+      {confirm.dialog}
     </>
   );
 }

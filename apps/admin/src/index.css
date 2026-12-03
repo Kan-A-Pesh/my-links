@@ -2,37 +2,91 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * my-links palette: "bleu nuit" neutrals (hue 272) with a single violet accent (hue 293).
+ * Every colour is a role token; dark mode swaps the values, never the class names.
+ */
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --color-accent: oklch(0.56 0.24 293);
-  --color-accent-hover: color-mix(in oklch, var(--color-accent) 85%, black);
-  --color-accent-soft: oklch(0.56 0.24 293 / 0.12);
-  --color-success: oklch(0.65 0.15 160);
-  --color-danger: oklch(0.6 0.21 25);
-  --color-warning: oklch(0.75 0.15 75);
+  --font-sans: 'Geist Variable', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', monospace;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
+  --color-track: var(--track);
 }
 
-/* Semantic surface tokens (light / dark). */
 :root {
-  --bg: oklch(0.975 0.006 270);
-  --surface: #ffffff;
-  --surface-2: oklch(0.965 0.008 270);
-  --border: rgba(15, 21, 53, 0.08);
-  --text: oklch(0.22 0.04 270);
-  --muted: oklch(0.52 0.03 270);
-  --sidebar: oklch(0.2 0.06 272);
-  --sidebar-text: oklch(0.85 0.03 270);
+  --bg: oklch(0.984 0.003 272);
+  --surface: oklch(1 0 0);
+  --surface-2: oklch(0.962 0.006 272);
+  --border: oklch(0.2 0.04 272 / 0.09);
+  --border-strong: oklch(0.2 0.04 272 / 0.2);
+  --text: oklch(0.23 0.03 272);
+  --muted: oklch(0.5 0.02 272);
+  --track: oklch(0.88 0.01 272);
+
+  --sidebar: oklch(0.2 0.045 272);
+  --sidebar-text: oklch(0.78 0.025 272);
+  --sidebar-active: oklch(1 0 0 / 0.08);
+
+  --accent: oklch(0.52 0.19 293);
+  --accent-hover: oklch(0.46 0.18 293);
+  --accent-fg: oklch(1 0 0);
+  --accent-soft: oklch(0.95 0.025 293);
+  --accent-ink: oklch(0.42 0.16 293);
+
+  --success: oklch(0.58 0.12 155);
+  --success-soft: oklch(0.95 0.03 155);
+  --success-ink: oklch(0.4 0.09 155);
+  --danger: oklch(0.55 0.19 27);
+  --danger-hover: oklch(0.49 0.18 27);
+  --danger-soft: oklch(0.95 0.025 27);
+  --danger-ink: oklch(0.45 0.15 27);
+  --warning-soft: oklch(0.96 0.04 85);
+  --warning-ink: oklch(0.45 0.09 70);
+
   color-scheme: light;
 }
+
 .dark {
-  --bg: oklch(0.16 0.04 272);
-  --surface: oklch(0.2 0.045 272);
-  --surface-2: oklch(0.24 0.045 272);
-  --border: oklch(0.29 0.04 272);
-  --text: oklch(0.95 0.01 270);
-  --muted: oklch(0.7 0.03 270);
-  --sidebar: oklch(0.13 0.04 272);
-  --sidebar-text: oklch(0.8 0.03 270);
+  --bg: oklch(0.165 0.025 272);
+  --surface: oklch(0.2 0.028 272);
+  --surface-2: oklch(0.245 0.03 272);
+  --border: oklch(0.28 0.03 272);
+  --border-strong: oklch(0.36 0.03 272);
+  --text: oklch(0.94 0.008 272);
+  --muted: oklch(0.7 0.02 272);
+  --track: oklch(0.33 0.03 272);
+
+  --sidebar: oklch(0.14 0.03 272);
+  --sidebar-text: oklch(0.74 0.02 272);
+  --sidebar-active: oklch(1 0 0 / 0.07);
+
+  --accent: oklch(0.56 0.16 293);
+  --accent-hover: oklch(0.6 0.16 293);
+  --accent-soft: oklch(0.3 0.06 293);
+  --accent-ink: oklch(0.84 0.08 293);
+
+  --success-soft: oklch(0.29 0.04 155);
+  --success-ink: oklch(0.85 0.08 155);
+  --danger-soft: oklch(0.3 0.06 27);
+  --danger-ink: oklch(0.85 0.08 27);
+  --warning-soft: oklch(0.3 0.05 80);
+  --warning-ink: oklch(0.88 0.08 85);
+
   color-scheme: dark;
 }
 
@@ -48,6 +102,9 @@
 @utility border-subtle {
   border-color: var(--border);
 }
+@utility border-strong {
+  border-color: var(--border-strong);
+}
 @utility text-fg {
   color: var(--text);
 }
@@ -58,24 +115,67 @@
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100%;
 }
 body {
-  @apply bg-app text-fg font-sans antialiased;
+  @apply bg-app font-sans text-fg antialiased;
+  font-synthesis: none;
+  line-height: 1.5;
+}
+button,
+a,
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+select {
+  background-color: var(--surface);
+  color: var(--text);
+}
+:focus {
+  outline: none;
 }
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .tabular {
   font-variant-numeric: tabular-nums;
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-    animation: none !important;
+
+/* Dialog entrance: short, from slightly smaller, opacity + transform only. */
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: dialog-in 160ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .dialog[open]::backdrop {
+    animation: fade-in 160ms ease-out;
   }
 }
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 .no-transition * {
   transition: none !important;
 }

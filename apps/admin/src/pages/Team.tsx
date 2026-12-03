@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { PencilSimple, Plus, ShieldCheck, Trash } from '@phosphor-icons/react';
 import type { Me, Role, User } from '@my-links/shared';
 import { api, errorMessage } from '../lib/api';
 import { keys, useMutate, useUsers } from '../lib/hooks';
@@ -14,7 +14,8 @@ import {
   Modal,
   PageHeader,
   Select,
-  Spinner,
+  ListSkeleton,
+  useConfirm,
 } from '../components/ui';
 
 interface UserForm {
@@ -29,6 +30,7 @@ export function TeamPage({ me }: { me: Me }) {
   const users = useUsers();
   const [form, setForm] = useState<UserForm | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
   const save = useMutate(
     (f: UserForm) => {
       if (f.id)
@@ -62,7 +64,7 @@ export function TeamPage({ me }: { me: Me }) {
         description="Administrateurs : accès complet. Éditeurs : liens, groupes, pages et statistiques."
         actions={
           <Button variant="primary" onClick={() => open()}>
-            <Plus className="size-4" /> Inviter un membre
+            <Plus aria-hidden /> Inviter un membre
           </Button>
         }
       />
@@ -72,7 +74,7 @@ export function TeamPage({ me }: { me: Me }) {
         </div>
       )}
       {users.isPending ? (
-        <Spinner />
+        <ListSkeleton />
       ) : (
         <Card className="overflow-hidden">
           <ul>
@@ -81,7 +83,7 @@ export function TeamPage({ me }: { me: Me }) {
                 key={u.id}
                 className="flex items-center gap-4 border-t border-subtle px-5 py-4 first:border-t-0"
               >
-                <div className="grid size-10 place-items-center rounded-full bg-accent-soft font-semibold text-accent">
+                <div className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold text-muted">
                   {u.name.slice(0, 1).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -95,25 +97,29 @@ export function TeamPage({ me }: { me: Me }) {
                 </div>
                 {u.totpEnabled && (
                   <Badge tone="success">
-                    <ShieldCheck className="size-3" /> 2FA
+                    <ShieldCheck aria-hidden /> 2FA
                   </Badge>
                 )}
                 <Badge tone={u.role === 'admin' ? 'accent' : 'neutral'}>
                   {u.role === 'admin' ? 'Administrateur' : 'Éditeur'}
                 </Badge>
                 <IconButton label="Modifier" onClick={() => open(u)}>
-                  <Pencil className="size-4" />
+                  <PencilSimple aria-hidden />
                 </IconButton>
                 <IconButton
                   label="Supprimer"
                   className="hover:text-danger"
                   disabled={u.id === me.id}
-                  onClick={() => {
-                    if (confirm(`Supprimer ${u.name} ?`))
-                      remove.mutate(u.id, { onError: (e) => setError(errorMessage(e)) });
+                  onClick={async () => {
+                    const ok = await confirm.ask({
+                      title: 'Retirer ce membre ?',
+                      message: `${u.name} n’aura plus accès à l’admin.`,
+                      confirmLabel: 'Retirer le membre',
+                    });
+                    if (ok) remove.mutate(u.id, { onError: (e) => setError(errorMessage(e)) });
                   }}
                 >
-                  <Trash2 className="size-4" />
+                  <Trash aria-hidden />
                 </IconButton>
               </li>
             ))}
@@ -199,6 +205,7 @@ export function TeamPage({ me }: { me: Me }) {
           </div>
         )}
       </Modal>
+      {confirm.dialog}
     </>
   );
 }

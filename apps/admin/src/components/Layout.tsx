@@ -2,40 +2,42 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  BarChart3,
+  ChartBar,
+  Desktop,
   Globe,
-  KeyRound,
-  LayoutDashboard,
-  Link2,
-  LogOut,
-  Menu,
-  Monitor,
+  Key,
+  LinkSimple,
+  List,
   Moon,
+  SignOut,
+  SquaresFour,
   Sun,
-  UserRound,
+  User,
   Users,
-} from 'lucide-react';
+  X,
+  type Icon,
+} from '@phosphor-icons/react';
 import type { Me } from '@my-links/shared';
 import { api } from '../lib/api';
 import { keys } from '../lib/hooks';
 import { useTheme, type Theme } from '../lib/theme';
 import { Logo } from './Logo';
-import { cx } from './ui';
+import { cn } from './ui';
 
-const NAV = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, admin: false },
-  { to: '/links', label: 'Liens', icon: Link2, end: false, admin: false },
-  { to: '/analytics', label: 'Statistiques', icon: BarChart3, end: false, admin: false },
-  { to: '/domains', label: 'Domaines', icon: Globe, end: false, admin: false },
-  { to: '/team', label: 'Équipe', icon: Users, end: false, admin: true },
-  { to: '/api', label: 'API & MCP', icon: KeyRound, end: false, admin: true },
-  { to: '/profile', label: 'Profil', icon: UserRound, end: false, admin: false },
+const NAV: { to: string; label: string; icon: Icon; end?: boolean; admin?: boolean }[] = [
+  { to: '/', label: 'Dashboard', icon: SquaresFour, end: true },
+  { to: '/links', label: 'Liens', icon: LinkSimple },
+  { to: '/analytics', label: 'Statistiques', icon: ChartBar },
+  { to: '/domains', label: 'Domaines', icon: Globe },
+  { to: '/team', label: 'Équipe', icon: Users, admin: true },
+  { to: '/api', label: 'API & MCP', icon: Key, admin: true },
+  { to: '/profile', label: 'Profil', icon: User },
 ];
 
-const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: 'light', label: 'Clair', icon: Sun },
-  { value: 'dark', label: 'Sombre', icon: Moon },
-  { value: 'system', label: 'Système', icon: Monitor },
+const THEMES: { value: Theme; label: string; icon: Icon }[] = [
+  { value: 'light', label: 'Thème clair', icon: Sun },
+  { value: 'dark', label: 'Thème sombre', icon: Moon },
+  { value: 'system', label: 'Thème du système', icon: Desktop },
 ];
 
 export function Layout({ me }: { me: Me }) {
@@ -44,20 +46,25 @@ export function Layout({ me }: { me: Me }) {
   const qc = useQueryClient();
 
   async function logout() {
-    await api.post('/auth/logout').catch(() => undefined);
-    qc.clear();
-    qc.setQueryData(keys.me, null);
+    try {
+      await api.post('/auth/logout');
+    } finally {
+      qc.clear();
+      qc.setQueryData(keys.me, null);
+    }
   }
 
   const sidebar = (
     <nav
       aria-label="Navigation principale"
-      className="flex h-full flex-col gap-1 px-3 py-5"
+      className="flex h-full flex-col gap-0.5 px-3 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))]"
       style={{ background: 'var(--sidebar)', color: 'var(--sidebar-text)' }}
     >
-      <div className="mb-6 flex items-center gap-2.5 px-2">
-        <Logo />
-        <span className="text-[17px] font-semibold tracking-tight text-white">my-links</span>
+      <div className="mb-7 flex items-center gap-2.5 px-2.5">
+        <Logo className="size-7" />
+        <span translate="no" className="text-[15px] font-semibold text-white">
+          my-links
+        </span>
       </div>
       {NAV.filter((n) => !n.admin || me.role === 'admin').map((n) => (
         <NavLink
@@ -66,20 +73,20 @@ export function Layout({ me }: { me: Me }) {
           end={n.end}
           onClick={() => setOpen(false)}
           className={({ isActive }) =>
-            cx(
-              'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-150',
+            cn(
+              'relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-[background-color,color] duration-150',
               isActive
-                ? 'bg-accent text-white shadow-[0_6px_18px_-6px_var(--color-accent)]'
-                : 'hover:bg-white/8 hover:text-white',
+                ? 'bg-[var(--sidebar-active)] text-white before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--accent)]'
+                : 'hover:bg-[var(--sidebar-active)] hover:text-white',
             )
           }
         >
-          <n.icon className="size-[18px]" aria-hidden />
+          <n.icon aria-hidden />
           {n.label}
         </NavLink>
       ))}
-      <div className="mt-auto flex flex-col gap-3 px-1">
-        <div className="flex rounded-xl bg-white/6 p-1" role="radiogroup" aria-label="Thème">
+      <div className="mt-auto flex flex-col gap-2">
+        <div className="flex gap-1 rounded-lg p-1" role="radiogroup" aria-label="Thème">
           {THEMES.map((t) => (
             <button
               key={t.value}
@@ -89,33 +96,31 @@ export function Layout({ me }: { me: Me }) {
               title={t.label}
               aria-label={t.label}
               onClick={() => setTheme(t.value)}
-              className={cx(
-                'flex flex-1 items-center justify-center rounded-lg py-1.5 transition-colors duration-150',
-                theme === t.value ? 'bg-white/14 text-white' : 'hover:text-white',
+              className={cn(
+                'grid h-9 flex-1 place-items-center rounded-md transition-[background-color,color] duration-150',
+                theme === t.value ? 'bg-[var(--sidebar-active)] text-white' : 'hover:text-white',
               )}
             >
-              <t.icon className="size-4" />
+              <t.icon aria-hidden />
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-          <div className="grid size-8 place-items-center rounded-full bg-accent/30 text-[13px] font-semibold text-white">
+        <div className="flex items-center gap-3 border-t border-white/8 px-2 pt-3">
+          <div className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--sidebar-active)] text-[13px] font-semibold text-white">
             {me.name.slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-medium text-white">{me.name}</p>
-            <p className="text-[12px] opacity-70">
-              {me.role === 'admin' ? 'Administrateur' : 'Éditeur'}
-            </p>
+            <p className="text-[12px]">{me.role === 'admin' ? 'Administrateur' : 'Éditeur'}</p>
           </div>
           <button
             type="button"
             onClick={logout}
             aria-label="Se déconnecter"
             title="Se déconnecter"
-            className="grid size-8 place-items-center rounded-lg transition-colors duration-150 hover:bg-white/10 hover:text-white"
+            className="grid size-10 place-items-center rounded-lg transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-active)] hover:text-white"
           >
-            <LogOut className="size-4" />
+            <SignOut aria-hidden />
           </button>
         </div>
       </div>
@@ -123,35 +128,44 @@ export function Layout({ me }: { me: Me }) {
   );
 
   return (
-    <div className="flex min-h-full">
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 lg:block">{sidebar}</aside>
+    <div className="flex min-h-dvh">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-lg bg-surface px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Aller au contenu
+      </a>
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 lg:block">{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <button
             type="button"
             aria-label="Fermer le menu"
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-black/40"
             onClick={() => setOpen(false)}
           />
           <aside className="absolute inset-y-0 left-0 w-64">{sidebar}</aside>
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-subtle bg-surface/80 px-4 py-3 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-subtle bg-app px-2 py-2 lg:hidden">
           <button
             type="button"
-            aria-label="Ouvrir le menu"
-            onClick={() => setOpen(true)}
-            className="grid size-9 place-items-center rounded-lg hover:bg-surface-2"
+            aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="grid size-10 place-items-center rounded-lg hover:bg-surface-2"
           >
-            <Menu className="size-5" />
+            {open ? <X size={20} aria-hidden /> : <List size={20} aria-hidden />}
           </button>
-          <Logo className="size-7" />
-          <span className="font-semibold">my-links</span>
+          <Logo className="size-6" />
+          <span translate="no" className="font-semibold">
+            my-links
+          </span>
         </header>
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+        <main id="main" className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-12">
           <Outlet />
-          <footer className="mt-12 text-center text-[12px] text-muted">
+          <footer className="mt-16 border-t border-subtle pt-4 text-[12px] text-muted">
             Géolocalisation IP :{' '}
             <a href="https://db-ip.com" target="_blank" rel="noreferrer" className="underline">
               DB-IP

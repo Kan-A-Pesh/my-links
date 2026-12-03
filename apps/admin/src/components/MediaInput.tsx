@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ImageUp, Trash2 } from 'lucide-react';
+import { ImageSquare, Trash, UploadSimple } from '@phosphor-icons/react';
 import { api, errorMessage } from '../lib/api';
 import { Button, IconButton, Input } from './ui';
 
@@ -34,16 +34,25 @@ export function MediaInput({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
-        <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-subtle bg-surface-2">
+        <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-2 text-muted">
           {value && !isVideo ? (
-            <img src={value} alt="" className="size-full object-cover" />
+            <img
+              src={value}
+              alt=""
+              width={40}
+              height={40}
+              className="size-full object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+            />
           ) : (
-            <ImageUp className="size-4 text-muted" aria-hidden />
+            <ImageSquare aria-hidden />
           )}
         </div>
         <Input
           id={id}
-          placeholder="https://… ou téléversez un fichier"
+          type="url"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://exemple.com/image.jpg…"
           value={value ?? ''}
           onChange={(e) => onChange(e.target.value.trim() || null)}
         />
@@ -52,23 +61,30 @@ export function MediaInput({
           type="file"
           accept={accept}
           className="hidden"
+          tabIndex={-1}
+          aria-hidden
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) void upload(f);
             e.target.value = '';
           }}
         />
-        <Button size="sm" loading={busy} onClick={() => file.current?.click()}>
-          Téléverser
+        <Button
+          loading={busy}
+          onClick={() => file.current?.click()}
+          aria-label="Téléverser un fichier"
+        >
+          {!busy && <UploadSimple aria-hidden />}
+          <span className="hidden sm:inline">Téléverser</span>
         </Button>
         {value && (
-          <IconButton label="Retirer" onClick={() => onChange(null)}>
-            <Trash2 className="size-4" />
+          <IconButton label="Retirer le média" onClick={() => onChange(null)}>
+            <Trash aria-hidden />
           </IconButton>
         )}
       </div>
       {error && (
-        <p className="text-[13px] text-danger" role="alert">
+        <p className="text-[12px] text-danger" role="alert">
           {error}
         </p>
       )}

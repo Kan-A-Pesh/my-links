@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Me } from '@my-links/shared';
-import { api, errorMessage } from '../lib/api';
+import { ApiError, api, errorMessage } from '../lib/api';
 import { keys } from '../lib/hooks';
 import { Logo } from '../components/Logo';
 import { Button, Field, Input } from '../components/ui';
@@ -16,6 +16,12 @@ export function LoginPage() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  function backToPassword() {
+    setTicket(null);
+    setCode('');
+    setError(null);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -32,90 +38,84 @@ export function LoginPage() {
       }
     } catch (err) {
       setError(errorMessage(err));
-      if (ticket && err instanceof Error && /expirée/.test(err.message)) setTicket(null);
+      // An expired two-factor ticket means starting over from the password step.
+      if (ticket && err instanceof ApiError && err.status === 401 && /expirée/.test(err.message)) {
+        setTicket(null);
+      }
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="grid min-h-full place-items-center bg-[radial-gradient(ellipse_at_top,oklch(0.3_0.12_285),oklch(0.14_0.04_272)_60%)] px-4 py-10">
-      <form
-        onSubmit={submit}
-        className="flex w-full max-w-sm flex-col gap-5 rounded-3xl border border-subtle bg-surface p-7 shadow-2xl"
-      >
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Logo className="size-11" />
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-app px-4 py-10">
+      <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-6" noValidate={false}>
+        <div className="flex flex-col gap-4">
+          <Logo className="size-9" />
           <div>
-            <h1 className="text-xl font-semibold">
-              {ticket ? 'Double authentification' : 'Connexion à my-links'}
+            <h1 className="font-serif text-[34px] leading-[1.1] text-balance">
+              {ticket ? 'Double authentification' : 'Connexion'}
             </h1>
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-2 text-sm text-pretty text-muted">
               {ticket
-                ? 'Saisissez le code de votre application ou un code de secours.'
-                : 'Accédez à vos liens et statistiques.'}
+                ? 'Saisissez le code de votre application d’authentification ou un code de secours.'
+                : 'Accédez à vos liens et à leurs statistiques.'}
             </p>
           </div>
         </div>
-        {ticket ? (
-          <Field label="Code à 6 chiffres" htmlFor="code">
-            <Input
-              id="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              aria-invalid={!!error}
-            />
-          </Field>
-        ) : (
-          <>
-            <Field label="E-mail" htmlFor="email">
+        <div className="flex flex-col gap-4">
+          {ticket ? (
+            <Field label="Code" htmlFor="code" error={error}>
               <Input
-                id="email"
-                type="email"
-                autoComplete="username"
+                id="code"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                spellCheck={false}
+                placeholder="123456…"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
               />
             </Field>
-            <Field label="Mot de passe" htmlFor="password">
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-invalid={!!error}
-              />
-            </Field>
-          </>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-        <Button type="submit" variant="primary" loading={busy} className="w-full">
-          {ticket ? 'Vérifier le code' : 'Se connecter'}
-        </Button>
-        {ticket && (
-          <button
-            type="button"
-            className="text-sm text-muted hover:text-fg"
-            onClick={() => {
-              setTicket(null);
-              setCode('');
-              setError(null);
-            }}
-          >
-            Revenir à la connexion
-          </button>
-        )}
+          ) : (
+            <>
+              <Field label="E-mail" htmlFor="email">
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  spellCheck={false}
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </Field>
+              <Field label="Mot de passe" htmlFor="password" error={error}>
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Button type="submit" variant="primary" loading={busy} className="w-full">
+            {ticket ? 'Vérifier le code' : 'Se connecter'}
+          </Button>
+          {ticket && (
+            <Button variant="ghost" className="w-full" onClick={backToPassword}>
+              Revenir au mot de passe
+            </Button>
+          )}
+        </div>
       </form>
     </div>
   );

@@ -1,9 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Plus } from 'lucide-react';
+import { Plus } from '@phosphor-icons/react';
 import { rangeFromDays, useLinks, useStats, useSummary, useSystem } from '../lib/hooks';
-import { BotToggle, Breakdown, Kpi, PeriodTabs, VisitsChart } from '../components/StatsView';
-import { Alert, Card, CardHeader, PageHeader, Select, Spinner } from '../components/ui';
+import {
+  BotToggle,
+  Breakdown,
+  ChartLegend,
+  Kpi,
+  PeriodTabs,
+  VisitsChart,
+} from '../components/StatsView';
+import { Alert, Card, CardHeader, PageHeader, Select, buttonClass } from '../components/ui';
 
 export function DashboardPage() {
   const [hideBots, setHideBots] = useState(true);
@@ -18,21 +25,17 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        description="Vue d’ensemble de vos liens"
         actions={
           <>
             <BotToggle value={hideBots} onChange={setHideBots} />
-            <Link
-              to="/links/new"
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-accent-hover"
-            >
-              <Plus className="size-4" /> Nouveau lien
+            <Link to="/links/new" className={buttonClass('primary')}>
+              <Plus aria-hidden /> Nouveau lien
             </Link>
           </>
         }
       />
       {system.data && !system.data.turnstileConfigured && (
-        <div className="mb-6">
+        <div className="mb-8">
           <Alert tone="danger">
             Cloudflare Turnstile n’est pas configuré : les liens protégés restent verrouillés pour
             tout le monde. Renseignez TURNSTILE_SITE_KEY et TURNSTILE_SECRET_KEY.
@@ -40,28 +43,26 @@ export function DashboardPage() {
         </div>
       )}
       {system.data?.turnstileTestMode && (
-        <div className="mb-6">
+        <div className="mb-8">
           <Alert>
-            Turnstile utilise les clés de test Cloudflare : la protection anti-bot est inactive
-            (développement).
+            Turnstile utilise les clés de test de Cloudflare : la protection anti-bot est inactive.
           </Alert>
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
         <Kpi label="Liens actifs" value={summary.data?.activeLinks} />
         <Kpi label="Visites ce mois-ci" value={summary.data?.visitsMonth} />
-        <Kpi label="Visites totales" value={summary.data?.visitsTotal} />
-        <Kpi label="Tentatives bloquées (mois)" value={summary.data?.blockedMonth} />
+        <Kpi label="Visites au total" value={summary.data?.visitsTotal} />
+        <Kpi label="Bloqués ce mois-ci" value={summary.data?.blockedMonth} />
       </div>
-      <Card className="mt-6">
+      <Card className="mt-10">
         <CardHeader
           title="Visites"
-          description={linkId ? 'Lien sélectionné' : 'Tous les liens'}
           actions={
             <>
               <Select
-                aria-label="Lien"
-                className="h-9 w-56"
+                aria-label="Lien affiché"
+                className="w-full sm:w-56"
                 value={linkId ?? ''}
                 onChange={(e) => setLinkId(e.target.value ? Number(e.target.value) : undefined)}
               >
@@ -76,13 +77,14 @@ export function DashboardPage() {
             </>
           }
         />
-        <div className="px-2 py-4">
-          {stats.data ? <VisitsChart report={stats.data} /> : <Spinner />}
+        <div className="px-2 pt-4">
+          <VisitsChart report={stats.data} />
         </div>
+        <ChartLegend />
       </Card>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Breakdown title="Top 10 pays" rows={stats.data?.countries ?? []} kind="country" />
-        <Breakdown title="Top 10 referers" rows={stats.data?.referers ?? []} kind="referer" />
+        <Breakdown title="Top 10 des pays" rows={stats.data?.countries} kind="country" />
+        <Breakdown title="Top 10 des referers" rows={stats.data?.referers} kind="referer" />
       </div>
     </>
   );

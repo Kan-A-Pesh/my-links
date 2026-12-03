@@ -20,15 +20,30 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import {
   ArrowLeft,
-  ChevronDown,
+  CaretDown,
+  Crown,
+  DiscordLogo,
+  DotsSixVertical,
+  EnvelopeSimple,
   Eye,
-  EyeOff,
-  GripVertical,
+  EyeSlash,
+  FacebookLogo,
+  Globe,
+  InstagramLogo,
   Plus,
-  Shield,
-  ShieldOff,
-  Trash2,
-} from 'lucide-react';
+  ShieldCheck,
+  ShieldSlash,
+  SnapchatLogo,
+  SpotifyLogo,
+  TelegramLogo,
+  ThreadsLogo,
+  TiktokLogo,
+  Trash,
+  TwitchLogo,
+  XLogo,
+  YoutubeLogo,
+  type Icon,
+} from '@phosphor-icons/react';
 import {
   BACKGROUND_TYPES,
   SOCIAL_LABELS,
@@ -59,7 +74,8 @@ import {
   Spinner,
   Switch,
   Textarea,
-  cx,
+  cn,
+  useConfirm,
 } from '../components/ui';
 
 /* ------------------------------------------------------------------ */
@@ -229,12 +245,12 @@ function ProtectToggle({
         role="radio"
         aria-checked={value}
         onClick={() => onChange(true)}
-        className={cx(
+        className={cn(
           'flex items-center gap-1 rounded-md px-2 py-1 transition-colors duration-150',
           value ? 'bg-success text-white' : 'text-muted hover:text-fg',
         )}
       >
-        <Shield className="size-3.5" aria-hidden />
+        <ShieldCheck aria-hidden />
         {!compact && 'Protégé'}
       </button>
       <button
@@ -242,12 +258,12 @@ function ProtectToggle({
         role="radio"
         aria-checked={!value}
         onClick={() => onChange(false)}
-        className={cx(
+        className={cn(
           'flex items-center gap-1 rounded-md px-2 py-1 transition-colors duration-150',
-          !value ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg',
+          !value ? 'bg-surface text-fg' : 'text-muted hover:text-fg',
         )}
       >
-        <ShieldOff className="size-3.5" aria-hidden />
+        <ShieldSlash aria-hidden />
         {!compact && 'Public'}
       </button>
     </div>
@@ -344,9 +360,9 @@ function ButtonEditor({
     <li
       ref={sortable.setNodeRef}
       style={style}
-      className={cx(
-        'rounded-xl border border-subtle bg-surface',
-        sortable.isDragging && 'z-10 shadow-lg',
+      className={cn(
+        'rounded-lg border border-subtle bg-surface',
+        sortable.isDragging && 'relative z-10 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.2)]',
       )}
     >
       <div className="flex items-center gap-2 px-2 py-2">
@@ -357,7 +373,7 @@ function ButtonEditor({
           {...sortable.attributes}
           {...sortable.listeners}
         >
-          <GripVertical className="size-4" />
+          <DotsSixVertical aria-hidden />
         </button>
         <button
           type="button"
@@ -377,15 +393,16 @@ function ButtonEditor({
           label={b.visible ? 'Masquer le bouton' : 'Afficher le bouton'}
           onClick={() => onChange({ ...b, visible: !b.visible })}
         >
-          {b.visible ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+          {b.visible ? <Eye aria-hidden /> : <EyeSlash aria-hidden />}
         </IconButton>
         <IconButton label="Détails" onClick={() => setOpen(!open)}>
-          <ChevronDown
-            className={cx('size-4 transition-transform duration-150', open && 'rotate-180')}
+          <CaretDown
+            aria-hidden
+            className={cn('transition-transform duration-150', open && 'rotate-180')}
           />
         </IconButton>
         <IconButton label="Supprimer le bouton" className="hover:text-danger" onClick={onRemove}>
-          <Trash2 className="size-4" />
+          <Trash aria-hidden />
         </IconButton>
       </div>
       {open && (
@@ -401,7 +418,7 @@ function ButtonEditor({
             <Field label="URL" htmlFor={`${b.key}-url`}>
               <Input
                 id={`${b.key}-url`}
-                placeholder="https://"
+                placeholder="https://exemple.com/…"
                 value={b.url}
                 onChange={(e) => onChange({ ...b, url: e.target.value })}
               />
@@ -420,8 +437,9 @@ function ButtonEditor({
             onClick={() => setUtmOpen(!utmOpen)}
             aria-expanded={utmOpen}
           >
-            <ChevronDown
-              className={cx('size-4 transition-transform duration-150', utmOpen && 'rotate-180')}
+            <CaretDown
+              aria-hidden
+              className={cn('transition-transform duration-150', utmOpen && 'rotate-180')}
             />{' '}
             Pistage (UTM et paramètres)
           </button>
@@ -444,7 +462,7 @@ function ButtonEditor({
                   <div key={i} className="flex gap-2">
                     <Input
                       aria-label="Clé"
-                      placeholder="clé"
+                      placeholder="ref…"
                       value={p.key}
                       onChange={(e) =>
                         onChange({
@@ -457,7 +475,7 @@ function ButtonEditor({
                     />
                     <Input
                       aria-label="Valeur"
-                      placeholder="valeur"
+                      placeholder="bio…"
                       value={p.value}
                       onChange={(e) =>
                         onChange({
@@ -472,7 +490,7 @@ function ButtonEditor({
                       label="Retirer le paramètre"
                       onClick={() => onChange({ ...b, params: b.params.filter((_, j) => j !== i) })}
                     >
-                      <Trash2 className="size-4" />
+                      <Trash aria-hidden />
                     </IconButton>
                   </div>
                 ))}
@@ -481,7 +499,7 @@ function ButtonEditor({
                   className="self-start"
                   onClick={() => onChange({ ...b, params: [...b.params, { key: '', value: '' }] })}
                 >
-                  <Plus className="size-3.5" /> Paramètre
+                  <Plus aria-hidden /> Paramètre
                 </Button>
               </div>
             </div>
@@ -489,6 +507,36 @@ function ButtonEditor({
         </div>
       )}
     </li>
+  );
+}
+
+const PREVIEW_ICONS: Record<SocialNetwork, Icon> = {
+  instagram: InstagramLogo,
+  tiktok: TiktokLogo,
+  telegram: TelegramLogo,
+  x: XLogo,
+  youtube: YoutubeLogo,
+  snapchat: SnapchatLogo,
+  facebook: FacebookLogo,
+  threads: ThreadsLogo,
+  twitch: TwitchLogo,
+  discord: DiscordLogo,
+  onlyfans: Crown,
+  fansly: Crown,
+  spotify: SpotifyLogo,
+  email: EnvelopeSimple,
+  website: Globe,
+};
+
+function SocialPreviewIcon({ network }: { network: SocialNetwork }) {
+  const Glyph = PREVIEW_ICONS[network];
+  return (
+    <span
+      className="grid size-8 place-items-center rounded-full bg-white/15"
+      title={SOCIAL_LABELS[network]}
+    >
+      <Glyph size={15} weight="fill" aria-label={SOCIAL_LABELS[network]} />
+    </span>
   );
 }
 
@@ -501,7 +549,7 @@ function Preview({ f }: { f: FormState }) {
       : { background: bg.color };
   return (
     <div
-      className="relative mx-auto h-[600px] w-[300px] overflow-hidden rounded-[2.5rem] border-[10px] border-[oklch(0.2_0.03_272)] shadow-2xl"
+      className="relative mx-auto h-[600px] w-[300px] overflow-hidden rounded-[2rem] border-8 border-[var(--sidebar)]"
       style={{ color: l.textColor }}
     >
       <div className="absolute inset-0" style={bgStyle} />
@@ -541,16 +589,7 @@ function Preview({ f }: { f: FormState }) {
         {f.socials.length > 0 && (
           <div className="flex flex-wrap justify-center gap-2">
             {f.socials.map((s) => (
-              <span
-                key={s.key}
-                className={cx(
-                  'grid size-8 place-items-center rounded-full bg-white/15 text-[10px] font-semibold',
-                  s.protected && 'ring-1 ring-success',
-                )}
-                title={SOCIAL_LABELS[s.network]}
-              >
-                {SOCIAL_LABELS[s.network].slice(0, 2)}
-              </span>
+              <SocialPreviewIcon key={s.key} network={s.network} />
             ))}
           </div>
         )}
@@ -560,19 +599,19 @@ function Preview({ f }: { f: FormState }) {
             .map((b) => (
               <div
                 key={b.key}
-                className="relative flex min-h-12 items-center justify-center rounded-2xl px-12 text-center text-[13px] font-semibold"
+                className="relative flex min-h-12 items-center justify-center rounded-xl px-12 text-center text-[13px] font-semibold"
                 style={{ background: l.buttonColor, color: l.buttonTextColor }}
               >
                 {b.thumbnail && (
                   <img
                     src={b.thumbnail}
                     alt=""
-                    className="absolute left-1.5 size-9 rounded-xl object-cover"
+                    className="absolute left-1.5 size-9 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-white/10"
                   />
                 )}
                 {b.label || 'Bouton'}
                 {b.protected && (
-                  <Shield className="absolute right-3 size-3.5 opacity-80" aria-label="Protégé" />
+                  <ShieldCheck className="absolute right-3 opacity-80" aria-label="Protégé" />
                 )}
               </div>
             ))}
@@ -593,6 +632,11 @@ function Preview({ f }: { f: FormState }) {
 
 export function LinkEditorPage() {
   const { id } = useParams();
+  // A fresh editor per link: switching from one link to another must not keep stale state.
+  return <LinkEditor key={id ?? 'new'} id={id} />;
+}
+
+function LinkEditor({ id }: { id: string | undefined }) {
   const linkId = id ? Number(id) : null;
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -607,15 +651,32 @@ export function LinkEditorPage() {
   const [f, setF] = useState<FormState>(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const confirm = useConfirm();
+
+  // Serialized payload of the last loaded/saved state, to detect unsaved edits.
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  const snapshot = useMemo(() => JSON.stringify(toPayload(f)), [f]);
+  const dirty = savedSnapshot !== null && snapshot !== savedSnapshot;
+
+  function load(next: FormState) {
+    setF(next);
+    setSavedSnapshot(JSON.stringify(toPayload(next)));
+  }
 
   useEffect(() => {
-    if (existing.data) setF(fromLink(existing.data));
+    if (existing.data) load(fromLink(existing.data));
   }, [existing.data]);
   useEffect(() => {
     const first = domains.data?.[0];
-    if (linkId === null && first)
-      setF((s) => (s.domainId === null ? { ...s, domainId: first.id } : s));
-  }, [domains.data, linkId]);
+    if (linkId === null && first && savedSnapshot === null)
+      load({ ...emptyForm(), domainId: first.id });
+  }, [domains.data, linkId, savedSnapshot]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -664,8 +725,8 @@ export function LinkEditorPage() {
         : await api.post<Link>('/links', payload);
       await qc.invalidateQueries({ queryKey: keys.links });
       qc.setQueryData(['link', saved.id], saved);
+      load(fromLink(saved));
       if (!linkId) navigate(`/links/${saved.id}`, { replace: true });
-      else setF(fromLink(saved));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -687,10 +748,25 @@ export function LinkEditorPage() {
     );
   }
 
+  async function back() {
+    if (
+      dirty &&
+      !(await confirm.ask({
+        title: 'Quitter sans enregistrer ?',
+        message: 'Vos modifications sur ce lien seront perdues.',
+        confirmLabel: 'Quitter sans enregistrer',
+      }))
+    ) {
+      return;
+    }
+    navigate('/links');
+  }
+
   const saveBar = (
     <>
-      <Button variant="ghost" onClick={() => navigate('/links')}>
-        <ArrowLeft className="size-4" /> Retour
+      {dirty && <Badge tone="warning">Non enregistré</Badge>}
+      <Button variant="ghost" onClick={back}>
+        <ArrowLeft aria-hidden /> Retour
       </Button>
       <Button variant="primary" loading={saving} onClick={save}>
         {linkId ? 'Enregistrer les modifications' : 'Créer le lien'}
@@ -710,11 +786,11 @@ export function LinkEditorPage() {
           <Alert tone="danger">{error}</Alert>
         </div>
       )}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-6">
           <Section title="Général">
             <div
-              className="flex rounded-xl border border-subtle bg-surface-2 p-1"
+              className="flex rounded-lg border border-subtle bg-surface-2 p-0.5"
               role="radiogroup"
               aria-label="Type de lien"
             >
@@ -725,9 +801,9 @@ export function LinkEditorPage() {
                   role="radio"
                   aria-checked={f.type === t}
                   onClick={() => set('type', t)}
-                  className={cx(
+                  className={cn(
                     'flex-1 rounded-lg py-2 text-sm font-medium transition-colors duration-150',
-                    f.type === t ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg',
+                    f.type === t ? 'bg-surface text-fg' : 'text-muted hover:text-fg',
                   )}
                 >
                   {t === 'landing' ? 'Landing page' : 'Lien direct'}
@@ -751,7 +827,7 @@ export function LinkEditorPage() {
               <Field label="Slug" htmlFor="slug" hint="Lettres, chiffres, - et _">
                 <Input
                   id="slug"
-                  placeholder="mon-lien"
+                  placeholder="mon-lien…"
                   value={f.slug}
                   onChange={(e) => set('slug', e.target.value)}
                 />
@@ -786,7 +862,7 @@ export function LinkEditorPage() {
               <Field label="URL de destination" htmlFor="target">
                 <Input
                   id="target"
-                  placeholder="https://"
+                  placeholder="https://exemple.com/…"
                   value={f.targetUrl}
                   onChange={(e) => set('targetUrl', e.target.value)}
                 />
@@ -835,10 +911,10 @@ export function LinkEditorPage() {
                 </p>
                 <div className="flex gap-2">
                   <Button size="sm" onClick={() => setAllProtected(true)}>
-                    <Shield className="size-3.5" /> Tout protéger
+                    <ShieldCheck aria-hidden /> Tout protéger
                   </Button>
                   <Button size="sm" onClick={() => setAllProtected(false)}>
-                    <ShieldOff className="size-3.5" /> Tout rendre public
+                    <ShieldSlash aria-hidden /> Tout rendre public
                   </Button>
                 </div>
               </div>
@@ -993,7 +1069,7 @@ export function LinkEditorPage() {
                       ])
                     }
                   >
-                    <Plus className="size-3.5" /> Ajouter
+                    <Plus aria-hidden /> Ajouter
                   </Button>
                 }
               >
@@ -1005,10 +1081,11 @@ export function LinkEditorPage() {
                 {f.socials.map((s, i) => (
                   <div
                     key={s.key}
-                    className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto_auto] items-center gap-2"
+                    className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_auto_auto]"
                   >
                     <Select
                       aria-label="Réseau"
+                      className="col-span-3 sm:col-span-1"
                       value={s.network}
                       onChange={(e) => {
                         const network =
@@ -1027,7 +1104,9 @@ export function LinkEditorPage() {
                     </Select>
                     <Input
                       aria-label="URL"
-                      placeholder={s.network === 'email' ? 'mailto:vous@exemple.com' : 'https://'}
+                      placeholder={
+                        s.network === 'email' ? 'mailto:vous@exemple.com' : 'https://exemple.com/…'
+                      }
                       value={s.url}
                       onChange={(e) =>
                         set(
@@ -1056,7 +1135,7 @@ export function LinkEditorPage() {
                         )
                       }
                     >
-                      <Trash2 className="size-4" />
+                      <Trash aria-hidden />
                     </IconButton>
                   </div>
                 ))}
@@ -1084,7 +1163,7 @@ export function LinkEditorPage() {
                       ])
                     }
                   >
-                    <Plus className="size-3.5" /> Ajouter un bouton
+                    <Plus aria-hidden /> Ajouter un bouton
                   </Button>
                 }
               >
@@ -1190,7 +1269,7 @@ export function LinkEditorPage() {
                 >
                   <Input
                     id="geo-fallback"
-                    placeholder="https://"
+                    placeholder="https://exemple.com/…"
                     value={f.geoFallbackUrl}
                     onChange={(e) => set('geoFallbackUrl', e.target.value)}
                   />
@@ -1237,6 +1316,7 @@ export function LinkEditorPage() {
           </aside>
         )}
       </div>
+      {confirm.dialog}
     </>
   );
 }

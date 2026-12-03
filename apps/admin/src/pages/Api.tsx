@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Key, Plus, Trash } from '@phosphor-icons/react';
 import { api, errorMessage } from '../lib/api';
 import { keys, useApiKeys, useMutate } from '../lib/hooks';
 import {
@@ -14,7 +14,8 @@ import {
   Input,
   Modal,
   PageHeader,
-  Spinner,
+  ListSkeleton,
+  useConfirm,
 } from '../components/ui';
 
 const dt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -22,19 +23,19 @@ const dt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 's
 function CopyBlock({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-subtle bg-surface-2 p-3">
+    <div className="flex items-center gap-2 rounded-lg bg-surface-2 py-1 pr-1 pl-3">
       <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-[12px] leading-relaxed whitespace-pre">
         {text}
       </pre>
       <IconButton
         label={done ? 'Copié' : 'Copier'}
         onClick={async () => {
-          await navigator.clipboard.writeText(text).catch(() => undefined);
+          await navigator.clipboard.writeText(text);
           setDone(true);
           setTimeout(() => setDone(false), 1500);
         }}
       >
-        {done ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+        {done ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
       </IconButton>
     </div>
   );
@@ -46,6 +47,7 @@ export function ApiPage() {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
   const create = useMutate(
     (n: string) => api.post<{ key: string }>('/api-keys', { name: n }),
     [keys.apiKeys],
@@ -60,7 +62,7 @@ export function ApiPage() {
         description="Pilotez vos liens par l’API REST ou depuis Claude avec le serveur MCP."
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus className="size-4" /> Nouvelle clé
+            <Plus aria-hidden /> Nouvelle clé
           </Button>
         }
       />
@@ -76,10 +78,10 @@ export function ApiPage() {
             description="Une clé donne un accès administrateur aux liens, groupes, domaines et statistiques (pas à l’équipe ni aux clés)."
           />
           {list.isPending ? (
-            <Spinner />
+            <ListSkeleton />
           ) : (list.data?.length ?? 0) === 0 ? (
             <EmptyState
-              icon={<KeyRound className="size-5" />}
+              icon={<Key size={20} aria-hidden />}
               title="Aucune clé"
               text="Créez une clé pour connecter un script, une automatisation ou Claude."
             />
@@ -104,16 +106,16 @@ export function ApiPage() {
                     <IconButton
                       label="Révoquer"
                       className="hover:text-danger"
-                      onClick={() => {
-                        if (
-                          confirm(
-                            `Révoquer la clé « ${k.name} » ? Les intégrations qui l’utilisent cesseront de fonctionner.`,
-                          )
-                        )
-                          revoke.mutate(k.id, { onError: (e) => setError(errorMessage(e)) });
+                      onClick={async () => {
+                        const ok = await confirm.ask({
+                          title: 'Révoquer cette clé ?',
+                          message: `Les intégrations qui utilisent « ${k.name} » cesseront de fonctionner immédiatement.`,
+                          confirmLabel: 'Révoquer la clé',
+                        });
+                        if (ok) revoke.mutate(k.id, { onError: (e) => setError(errorMessage(e)) });
                       }}
                     >
-                      <Trash2 className="size-4" />
+                      <Trash aria-hidden />
                     </IconButton>
                   )}
                 </li>
@@ -210,6 +212,7 @@ export function ApiPage() {
           </Field>
         )}
       </Modal>
+      {confirm.dialog}
     </>
   );
 }
