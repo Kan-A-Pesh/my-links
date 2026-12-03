@@ -1,0 +1,5 @@
+# Copy to discord-bot.caddy, set the hostname and the bot's internal port, then
+# `docker compose restart caddy`. The bot must listen on 0.0.0.0:<port> (not port 80).
+bot.mondomaine.com {
+	reverse_proxy host.docker.internal:8080
+}

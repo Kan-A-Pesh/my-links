@@ -1,0 +1,343 @@
+import { describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { events } from '../src/db/schema';
+import { signToken } from '../src/lib/crypto';
+import { json, BOT_UA, cookieFrom, INSTAGRAM_UA, setup, type Harness } from './helpers';
+
+const SECRET_URL = 'https://secret.example.com/private';
+const PUBLIC_URL = 'https://public.example.com/page';
+
+async function createLink(h: Harness, cookie: string, body: Record<string, unknown>) {
+  const res = await h.admin('/api/v1/links', { cookie, json: { domainId: h.domainId, ...body } });
+  expect(res.status).toBe(201);
+  return (await json(res)) as {
+    id: number;
+    buttons: { id: number; protected: boolean }[];
+    socials: { id: number }[];
+  };
+}
+
+function countEvents(h: Harness, linkId: number, type: 'visit' | 'click' | 'blocked') {
+  return h.db
+    .select()
+    .from(events)
+    .where(and(eq(events.linkId, linkId), eq(events.type, type)))
+    .all().length;
+}
+
+async function landing(h: Harness) {
+  const cookie = await h.login();
+  const link = await createLink(h, cookie, {
+    slug: 'me',
+    type: 'landing',
+    landing: { name: 'Alice <script>alert(1)</script>' },
+    buttons: [
+      { label: 'Privé', url: SECRET_URL, utm: { source: 'bio' } },
+      { label: 'Public', url: PUBLIC_URL, protected: false },
+      { label: 'Caché', url: 'https://hidden.example.com', protected: false, visible: false },
+    ],
+    socials: [
+      { network: 'onlyfans', url: 'https://onlyfans.com/alice' },
+      { network: 'instagram', url: 'https://instagram.com/alice', protected: false },
+    ],
+  });
+  return { cookie, link };
+}
+
+describe('protected links (anti-bot)', () => {
+  it('defaults new links, buttons and socials to protected', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const link = await createLink(h, cookie, {
+      slug: 'x',
+      type: 'landing',
+      buttons: [{ label: 'a', url: SECRET_URL }],
+      socials: [{ network: 'x', url: 'https://x.com/a' }],
+    });
+    expect(link.buttons[0]?.protected).toBe(true);
+    const full = await json(await h.admin(`/api/v1/links/${link.id}`, { cookie }));
+    expect(full.protected).toBe(true);
+    expect(full.socials[0].protected).toBe(true);
+  });
+
+  it('never puts protected destinations in the landing HTML, for any client', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    for (const ua of [undefined, BOT_UA, INSTAGRAM_UA]) {
+      const res = await h.pub('/me', { ua });
+      expect(res.status).toBe(200);
+      const body = await res.text();
+      expect(body).not.toContain('secret.example.com');
+      expect(body).not.toContain('onlyfans.com');
+      expect(body).not.toContain('hidden.example.com');
+      expect(body).toContain(`data-p="b${link.buttons[0]?.id}"`);
+      expect(body).toContain(`href="/_b/${link.buttons[1]?.id}"`);
+      expect(body).toContain('challenges.cloudflare.com/turnstile');
+      // Escaped user content.
+      expect(body).not.toContain('<script>alert(1)</script>');
+      expect(body).toContain('&lt;script&gt;');
+    }
+  });
+
+  it('counts known bots hitting a protected page as blocked attempts', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    await h.pub('/me', { ua: BOT_UA });
+    await h.pub('/me');
+    expect(countEvents(h, link.id, 'visit')).toBe(2);
+    expect(countEvents(h, link.id, 'blocked')).toBe(1);
+  });
+
+  it('refuses reveal when Turnstile fails and records a blocked attempt', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    h.turnstile.result = { success: false, errorCodes: ['invalid-input-response'] };
+    const res = await h.pub('/_reveal', { json: { linkId: link.id, token: 'bad' } });
+    expect(res.status).toBe(403);
+    expect(await res.text()).not.toContain('secret.example.com');
+    expect(countEvents(h, link.id, 'blocked')).toBe(1);
+  });
+
+  it('refuses a Turnstile token solved on another hostname', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    h.turnstile.result = { success: true, hostname: 'evil.test', errorCodes: [] };
+    const res = await h.pub('/_reveal', { json: { linkId: link.id, token: 'ok' } });
+    expect(res.status).toBe(403);
+    h.turnstile.result = { success: true, errorCodes: [] };
+    const noHost = await h.pub('/_reveal', { json: { linkId: link.id, token: 'ok' } });
+    expect(noHost.status).toBe(403);
+  });
+
+  it('reveals opaque click URLs, never the destination, after a successful check', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    const res = await h.pub('/_reveal', { json: { linkId: link.id, token: 'tok' } });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain('secret.example.com');
+    const { items } = JSON.parse(text) as { items: { ref: string; href: string }[] };
+    expect(items.map((i) => i.ref).sort()).toEqual(
+      [`b${link.buttons[0]?.id}`, `s${link.socials[0]?.id}`].sort(),
+    );
+    expect(h.turnstile.calls[0]).toEqual({ token: 'tok', ip: '203.0.113.7' });
+
+    const btn = items.find((i) => i.ref.startsWith('b'));
+    const go = await h.pub(btn?.href ?? '');
+    expect(go.status).toBe(302);
+    expect(go.headers.get('location')).toBe(`${SECRET_URL}?utm_source=bio`);
+    expect(countEvents(h, link.id, 'click')).toBe(1);
+  });
+
+  it('rejects tampered, expired, foreign-host and wrong-purpose click tokens', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    const { items } = (await json(
+      await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } }),
+    )) as {
+      items: { href: string }[];
+    };
+    const href = items[0]?.href ?? '';
+    // Tampered signature.
+    expect((await h.pub(`${href.slice(0, -2)}xx`)).status).toBe(403);
+    // Forged payload with another purpose' signature.
+    const forged = signToken(h.config.appSecret, 'pw', {
+      k: 'b',
+      id: link.buttons[0]?.id,
+      l: link.id,
+      exp: h.clock.now + 1e6,
+    });
+    expect((await h.pub(`/_c/${forged}`)).status).toBe(403);
+    // Another domain cannot use it.
+    const other = await h.app.request(`http://other.test${href}`, {
+      headers: { host: 'other.test' },
+    });
+    expect(other.status).not.toBe(302);
+    // Expired.
+    h.clock.now += 11 * 60 * 1000;
+    const expired = await h.pub(href);
+    expect(expired.status).toBe(403);
+    expect(countEvents(h, link.id, 'blocked')).toBe(1);
+  });
+
+  it('keeps protected buttons unreachable through the public button route', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    expect((await h.pub(`/_b/${link.buttons[0]?.id}`)).status).toBe(404);
+    expect((await h.pub(`/_b/${link.buttons[2]?.id}`)).status).toBe(404); // hidden
+    expect((await h.pub(`/_s/${link.socials[0]?.id}`)).status).toBe(404);
+    const pubBtn = await h.pub(`/_b/${link.buttons[1]?.id}`);
+    expect(pubBtn.status).toBe(302);
+    expect(pubBtn.headers.get('location')).toBe(PUBLIC_URL);
+  });
+
+  it('serves a verification page for a protected direct link, then redirects via a click token', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const link = await createLink(h, cookie, {
+      slug: 'go',
+      type: 'direct',
+      targetUrl: SECRET_URL,
+      metaTitle: 'Mon lien',
+    });
+    const page = await h.pub('/go', { ua: INSTAGRAM_UA });
+    expect(page.status).toBe(200);
+    const body = await page.text();
+    expect(body).not.toContain('secret.example.com');
+    expect(body).toContain('Mon lien');
+    expect(page.headers.get('content-security-policy')).toContain('challenges.cloudflare.com');
+    expect(countEvents(h, link.id, 'blocked')).toBe(1);
+
+    const { href } = (await json(
+      await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } }),
+    )) as { href: string };
+    expect(href).toMatch(/^\/_c\//);
+    const go = await h.pub(href);
+    expect(go.status).toBe(302);
+    expect(go.headers.get('location')).toBe(SECRET_URL);
+  });
+
+  it('redirects a public direct link immediately', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    await createLink(h, cookie, {
+      slug: 'pub',
+      type: 'direct',
+      targetUrl: PUBLIC_URL,
+      protected: false,
+    });
+    const res = await h.pub('/pub');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(PUBLIC_URL);
+  });
+
+  it('fails closed when Turnstile is not configured', async () => {
+    const h = await setup({ turnstile: false });
+    const cookie = await h.login();
+    const link = await createLink(h, cookie, { slug: 'go', type: 'direct', targetUrl: SECRET_URL });
+    const page = await h.pub('/go');
+    expect(page.status).toBe(503);
+    expect(await page.text()).not.toContain('secret.example.com');
+    expect((await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } })).status).toBe(503);
+  });
+
+  it('does not reveal a link from another domain', async () => {
+    const h = await setup();
+    const { link } = await landing(h);
+    const res = await h.app.request('http://other.test/_reveal', {
+      method: 'POST',
+      headers: { host: 'other.test', 'content-type': 'application/json' },
+      body: JSON.stringify({ linkId: link.id, token: 't' }),
+    });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('public routing', () => {
+  it('handles disabled, unknown and root paths with domain redirects', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    await h.admin(`/api/v1/domains/${h.domainId}`, {
+      cookie,
+      method: 'PATCH',
+      json: {
+        rootRedirect: 'https://home.example.com/',
+        notFoundRedirect: 'https://home.example.com/404',
+      },
+    });
+    const link = await createLink(h, cookie, {
+      slug: 'off',
+      type: 'direct',
+      targetUrl: PUBLIC_URL,
+      enabled: false,
+    });
+    expect((await h.pub('/')).headers.get('location')).toBe('https://home.example.com/');
+    expect((await h.pub('/nope')).headers.get('location')).toBe('https://home.example.com/404');
+    expect((await h.pub('/off')).headers.get('location')).toBe('https://home.example.com/404');
+    expect(countEvents(h, link.id, 'visit')).toBe(0);
+    const unknownHost = await h.app.request('http://nobody.test/x', {
+      headers: { host: 'nobody.test' },
+    });
+    expect(unknownHost.status).toBe(404);
+  });
+
+  it('applies the geo filter with its fallback URL', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    await createLink(h, cookie, {
+      slug: 'geo',
+      type: 'direct',
+      protected: false,
+      targetUrl: PUBLIC_URL,
+      geoMode: 'block',
+      geoCountries: ['FR'],
+      geoFallbackUrl: 'https://fallback.example.com/',
+    });
+    h.geo.country = 'FR';
+    expect((await h.pub('/geo')).headers.get('location')).toBe('https://fallback.example.com/');
+    h.geo.country = 'BE';
+    expect((await h.pub('/geo')).headers.get('location')).toBe(PUBLIC_URL);
+  });
+
+  it('treats an unknown country as not listed in allow mode', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    await createLink(h, cookie, {
+      slug: 'geo',
+      type: 'direct',
+      protected: false,
+      targetUrl: PUBLIC_URL,
+      geoMode: 'allow',
+      geoCountries: ['FR'],
+    });
+    h.geo.country = null;
+    expect((await h.pub('/geo')).status).toBe(403);
+  });
+
+  it('protects a link with a password, with rate limiting', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const link = await createLink(h, cookie, {
+      slug: 'pw',
+      type: 'direct',
+      protected: false,
+      targetUrl: PUBLIC_URL,
+      password: 'open-sesame',
+    });
+    const form = await h.pub('/pw');
+    expect(await form.text()).toContain('type="password"');
+    expect(countEvents(h, link.id, 'visit')).toBe(0);
+
+    const bad = await h.pub('/pw', {
+      method: 'POST',
+      body: new URLSearchParams({ password: 'nope' }),
+    });
+    expect(bad.status).toBe(403);
+
+    const ok = await h.pub('/pw', {
+      method: 'POST',
+      body: new URLSearchParams({ password: 'open-sesame' }),
+    });
+    expect(ok.status).toBe(303);
+    const pw = cookieFrom(ok);
+    const go = await h.pub('/pw', { cookie: pw });
+    expect(go.headers.get('location')).toBe(PUBLIC_URL);
+    // Reveal also requires the password cookie.
+    expect((await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } })).status).toBe(403);
+
+    for (let i = 0; i < 10; i++)
+      await h.pub('/pw', { method: 'POST', body: new URLSearchParams({ password: 'x' }) });
+    const limited = await h.pub('/pw', {
+      method: 'POST',
+      body: new URLSearchParams({ password: 'open-sesame' }),
+    });
+    expect(await limited.text()).toContain('Trop de tentatives');
+  });
+
+  it('answers the Caddy on-demand TLS check for declared domains only', async () => {
+    const h = await setup();
+    expect((await h.pub('/internal/tls-check?domain=links.test')).status).toBe(200);
+    expect((await h.pub('/internal/tls-check?domain=admin.test')).status).toBe(200);
+    expect((await h.pub('/internal/tls-check?domain=evil.test')).status).toBe(404);
+  });
+});

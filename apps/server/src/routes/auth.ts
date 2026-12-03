@@ -1,0 +1,227 @@
+import { Hono } from 'hono';
+import { and, eq, isNull, ne } from 'drizzle-orm';
+import QRCode from 'qrcode';
+import {
+  changePasswordSchema,
+  loginSchema,
+  profileSchema,
+  totpConfirmSchema,
+  totpDisableSchema,
+  totpLoginSchema,
+  type Me,
+} from '@my-links/shared';
+import type { AppEnv, Deps } from '../context';
+import { backupCodes, sessions, users } from '../db/schema';
+import { authenticate, createSession, destroySession, requireSession } from '../lib/auth';
+import { randomToken, sha256, signToken, verifyToken } from '../lib/crypto';
+import { httpError, parseJson } from '../lib/errors';
+import { hashPassword, verifyPassword } from '../lib/password';
+import { RateLimiter } from '../lib/rate-limit';
+import { clientIp } from '../lib/request';
+import {
+  generateBackupCodes,
+  newTotpSecret,
+  normalizeBackupCode,
+  totpUri,
+  verifyTotp,
+} from '../lib/totp';
+
+const TICKET_TTL_MS = 5 * 60 * 1000;
+// Real hash compared against when the e-mail is unknown, so timing does not reveal accounts.
+let dummyHash: Promise<string> | null = null;
+const getDummyHash = () => (dummyHash ??= hashPassword(randomToken(16)));
+
+function toMe(u: typeof users.$inferSelect): Me {
+  return { id: u.id, email: u.email, name: u.name, role: u.role, totpEnabled: u.totpEnabled };
+}
+
+function replaceBackupCodes(deps: Deps, userId: number): string[] {
+  const codes = generateBackupCodes();
+  deps.db.transaction((tx) => {
+    tx.delete(backupCodes).where(eq(backupCodes.userId, userId)).run();
+    for (const code of codes) {
+      tx.insert(backupCodes)
+        .values({ userId, codeHash: sha256(normalizeBackupCode(code)) })
+        .run();
+    }
+  });
+  return codes;
+}
+
+export function authRoutes(deps: Deps) {
+  // 5 failed attempts per account and 20 per IP within 15 minutes.
+  const accountLimiter = new RateLimiter(5, 15 * 60_000, deps.now);
+  const ipLimiter = new RateLimiter(20, 15 * 60_000, deps.now);
+  const totpLimiter = new RateLimiter(5, 15 * 60_000, deps.now);
+
+  const app = new Hono<AppEnv>();
+
+  app.post('/login', async (c) => {
+    const ip = clientIp(c, deps.config.trustProxy) ?? 'unknown';
+    const { email, password } = await parseJson(c, loginSchema);
+    if (ipLimiter.blocked(ip) || accountLimiter.blocked(email)) {
+      throw httpError(429, 'Trop de tentatives, réessayez dans 15 minutes');
+    }
+    const user = deps.db.select().from(users).where(eq(users.email, email)).get();
+    const ok = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), password);
+    if (!user || !ok) {
+      ipLimiter.hit(ip);
+      accountLimiter.hit(email);
+      throw httpError(401, 'E-mail ou mot de passe incorrect');
+    }
+    accountLimiter.reset(email);
+    if (user.totpEnabled) {
+      const ticket = signToken(deps.config.appSecret, 'totp-ticket', {
+        uid: user.id,
+        exp: deps.now() + TICKET_TTL_MS,
+      });
+      return c.json({ totpRequired: true, ticket });
+    }
+    createSession(deps, c, user.id);
+    return c.json({ totpRequired: false, user: toMe(user) });
+  });
+
+  app.post('/login/totp', async (c) => {
+    const { ticket, code } = await parseJson(c, totpLoginSchema);
+    const payload = verifyToken(deps.config.appSecret, 'totp-ticket', ticket) as {
+      uid?: unknown;
+      exp?: unknown;
+    } | null;
+    if (
+      !payload ||
+      typeof payload.uid !== 'number' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp < deps.now()
+    ) {
+      throw httpError(401, 'Session de connexion expirée, recommencez');
+    }
+    const key = `uid:${payload.uid}`;
+    if (totpLimiter.blocked(key))
+      throw httpError(429, 'Trop de tentatives, réessayez dans 15 minutes');
+    const user = deps.db.select().from(users).where(eq(users.id, payload.uid)).get();
+    if (!user || !user.totpEnabled || !user.totpSecret)
+      throw httpError(401, 'Connexion impossible');
+
+    let valid = verifyTotp(user.totpSecret, code, deps.now());
+    if (!valid) {
+      const normalized = normalizeBackupCode(code);
+      if (normalized.length === 10) {
+        const row = deps.db
+          .select()
+          .from(backupCodes)
+          .where(
+            and(
+              eq(backupCodes.userId, user.id),
+              eq(backupCodes.codeHash, sha256(normalized)),
+              isNull(backupCodes.usedAt),
+            ),
+          )
+          .get();
+        if (row) {
+          // Conditional update: a concurrent request cannot consume the same code twice.
+          const res = deps.db
+            .update(backupCodes)
+            .set({ usedAt: deps.now() })
+            .where(and(eq(backupCodes.id, row.id), isNull(backupCodes.usedAt)))
+            .run();
+          valid = res.changes === 1;
+        }
+      }
+    }
+    if (!valid) {
+      totpLimiter.hit(key);
+      throw httpError(401, 'Code invalide');
+    }
+    totpLimiter.reset(key);
+    createSession(deps, c, user.id);
+    return c.json({ user: toMe(user) });
+  });
+
+  app.post('/logout', (c) => {
+    destroySession(deps, c);
+    return c.json({ ok: true });
+  });
+
+  /* ---------------- authenticated ---------------- */
+  const authed = new Hono<AppEnv>();
+  authed.use('*', authenticate(deps), requireSession);
+
+  const currentUser = (uid: number | null) => {
+    const user = uid ? deps.db.select().from(users).where(eq(users.id, uid)).get() : undefined;
+    if (!user) throw httpError(401, 'Non authentifié');
+    return user;
+  };
+
+  authed.get('/me', (c) => c.json(toMe(currentUser(c.get('principal').userId))));
+
+  authed.patch('/profile', async (c) => {
+    const user = currentUser(c.get('principal').userId);
+    const { name } = await parseJson(c, profileSchema);
+    deps.db.update(users).set({ name }).where(eq(users.id, user.id)).run();
+    return c.json(toMe({ ...user, name }));
+  });
+
+  authed.post('/password', async (c) => {
+    const p = c.get('principal');
+    const user = currentUser(p.userId);
+    const { currentPassword, newPassword } = await parseJson(c, changePasswordSchema);
+    if (!(await verifyPassword(user.passwordHash, currentPassword))) {
+      throw httpError(400, 'Mot de passe actuel incorrect');
+    }
+    const passwordHash = await hashPassword(newPassword);
+    deps.db.transaction((tx) => {
+      tx.update(users).set({ passwordHash }).where(eq(users.id, user.id)).run();
+      // Sign out every other device.
+      tx.delete(sessions)
+        .where(and(eq(sessions.userId, user.id), ne(sessions.id, p.sessionId ?? '')))
+        .run();
+    });
+    return c.json({ ok: true });
+  });
+
+  authed.post('/totp/setup', async (c) => {
+    const user = currentUser(c.get('principal').userId);
+    if (user.totpEnabled) throw httpError(409, 'La double authentification est déjà active');
+    const secret = newTotpSecret();
+    deps.db.update(users).set({ totpSecret: secret }).where(eq(users.id, user.id)).run();
+    const uri = totpUri(secret, user.email);
+    const qr = await QRCode.toDataURL(uri, { margin: 1, width: 220 });
+    return c.json({ secret, uri, qr });
+  });
+
+  authed.post('/totp/confirm', async (c) => {
+    const user = currentUser(c.get('principal').userId);
+    const { code } = await parseJson(c, totpConfirmSchema);
+    if (user.totpEnabled) throw httpError(409, 'La double authentification est déjà active');
+    if (!user.totpSecret || !verifyTotp(user.totpSecret, code, deps.now())) {
+      throw httpError(400, 'Code invalide');
+    }
+    deps.db.update(users).set({ totpEnabled: true }).where(eq(users.id, user.id)).run();
+    return c.json({ backupCodes: replaceBackupCodes(deps, user.id) });
+  });
+
+  authed.post('/totp/backup-codes', async (c) => {
+    const user = currentUser(c.get('principal').userId);
+    if (!user.totpEnabled) throw httpError(409, 'Activez d’abord la double authentification');
+    return c.json({ backupCodes: replaceBackupCodes(deps, user.id) });
+  });
+
+  authed.post('/totp/disable', async (c) => {
+    const user = currentUser(c.get('principal').userId);
+    const { password } = await parseJson(c, totpDisableSchema);
+    if (!(await verifyPassword(user.passwordHash, password))) {
+      throw httpError(400, 'Mot de passe incorrect');
+    }
+    deps.db.transaction((tx) => {
+      tx.update(users)
+        .set({ totpEnabled: false, totpSecret: null })
+        .where(eq(users.id, user.id))
+        .run();
+      tx.delete(backupCodes).where(eq(backupCodes.userId, user.id)).run();
+    });
+    return c.json({ ok: true });
+  });
+
+  app.route('/', authed);
+  return app;
+}

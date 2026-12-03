@@ -1,0 +1,36 @@
+# Production stack: `docker compose pull && docker compose up -d`
+services:
+  app:
+    image: ghcr.io/kan-a-pesh/my-links:latest
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - app_data:/data
+    expose:
+      - '3000'
+    mem_limit: 256m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    env_file: .env
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/sites:/etc/caddy/sites:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # Lets Caddy reach services running directly on the host (the Discord bot pages).
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    mem_limit: 128m
+
+volumes:
+  app_data:
+  caddy_data:
+  caddy_config:
