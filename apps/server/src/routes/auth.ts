@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { and, eq, isNull, ne } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import {
@@ -27,6 +28,17 @@ import {
 } from '../lib/totp';
 
 const TICKET_TTL_MS = 5 * 60 * 1000;
+
+const ticketSchema = z.object({
+  uid: z.number().int().positive(),
+  pv: z.string(),
+  exp: z.number(),
+});
+
+/** Short fingerprint of the password hash: changes whenever the password does. */
+function credentialVersion(passwordHash: string): string {
+  return sha256(passwordHash).slice(0, 16);
+}
 // Real hash compared against when the e-mail is unknown, so timing does not reveal accounts.
 let dummyHash: Promise<string> | null = null;
 const getDummyHash = () => (dummyHash ??= hashPassword(randomToken(16)));
@@ -59,20 +71,23 @@ export function authRoutes(deps: Deps) {
   app.post('/login', async (c) => {
     const ip = clientIp(c, deps.config.trustProxy) ?? 'unknown';
     const { email, password } = await parseJson(c, loginSchema);
-    if (ipLimiter.blocked(ip) || accountLimiter.blocked(email)) {
+    // Each attempt is counted before the (slow) hash check, so parallel requests cannot
+    // all slip under the limit; a success refunds the account counter.
+    const ipOk = ipLimiter.hit(ip);
+    const accountOk = accountLimiter.hit(email);
+    if (!ipOk || !accountOk) {
       throw httpError(429, 'Trop de tentatives, réessayez dans 15 minutes');
     }
     const user = deps.db.select().from(users).where(eq(users.email, email)).get();
     const ok = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), password);
     if (!user || !ok) {
-      ipLimiter.hit(ip);
-      accountLimiter.hit(email);
       throw httpError(401, 'E-mail ou mot de passe incorrect');
     }
     accountLimiter.reset(email);
     if (user.totpEnabled) {
       const ticket = signToken(deps.config.appSecret, 'totp-ticket', {
         uid: user.id,
+        pv: credentialVersion(user.passwordHash),
         exp: deps.now() + TICKET_TTL_MS,
       });
       return c.json({ totpRequired: true, ticket });
@@ -83,24 +98,25 @@ export function authRoutes(deps: Deps) {
 
   app.post('/login/totp', async (c) => {
     const { ticket, code } = await parseJson(c, totpLoginSchema);
-    const payload = verifyToken(deps.config.appSecret, 'totp-ticket', ticket) as {
-      uid?: unknown;
-      exp?: unknown;
-    } | null;
+    const payload = ticketSchema.safeParse(
+      verifyToken(deps.config.appSecret, 'totp-ticket', ticket),
+    );
+    if (!payload.success || payload.data.exp < deps.now()) {
+      throw httpError(401, 'Session de connexion expirée, recommencez');
+    }
+    const key = `uid:${payload.data.uid}`;
+    if (!totpLimiter.hit(key))
+      throw httpError(429, 'Trop de tentatives, réessayez dans 15 minutes');
+    const user = deps.db.select().from(users).where(eq(users.id, payload.data.uid)).get();
+    // A password change after the first step invalidates the pending login.
     if (
-      !payload ||
-      typeof payload.uid !== 'number' ||
-      typeof payload.exp !== 'number' ||
-      payload.exp < deps.now()
+      !user ||
+      !user.totpEnabled ||
+      !user.totpSecret ||
+      credentialVersion(user.passwordHash) !== payload.data.pv
     ) {
       throw httpError(401, 'Session de connexion expirée, recommencez');
     }
-    const key = `uid:${payload.uid}`;
-    if (totpLimiter.blocked(key))
-      throw httpError(429, 'Trop de tentatives, réessayez dans 15 minutes');
-    const user = deps.db.select().from(users).where(eq(users.id, payload.uid)).get();
-    if (!user || !user.totpEnabled || !user.totpSecret)
-      throw httpError(401, 'Connexion impossible');
 
     let valid = verifyTotp(user.totpSecret, code, deps.now());
     if (!valid) {
@@ -128,10 +144,7 @@ export function authRoutes(deps: Deps) {
         }
       }
     }
-    if (!valid) {
-      totpLimiter.hit(key);
-      throw httpError(401, 'Code invalide');
-    }
+    if (!valid) throw httpError(401, 'Code invalide');
     totpLimiter.reset(key);
     createSession(deps, c, user.id);
     return c.json({ user: toMe(user) });

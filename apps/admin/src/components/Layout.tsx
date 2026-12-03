@@ -18,7 +18,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import type { Me } from '@my-links/shared';
-import { api } from '../lib/api';
+import { ApiError, api } from '../lib/api';
 import { keys } from '../lib/hooks';
 import { useTheme, type Theme } from '../lib/theme';
 import { Logo } from './Logo';
@@ -45,13 +45,21 @@ export function Layout({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
 
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
   async function logout() {
+    setLogoutError(null);
     try {
       await api.post('/auth/logout');
-    } finally {
-      qc.clear();
-      qc.setQueryData(keys.me, null);
+    } catch (err) {
+      // 401 means the session is already gone: that is a successful logout.
+      if (!(err instanceof ApiError && err.status === 401)) {
+        setLogoutError('Déconnexion impossible, vérifiez votre connexion et réessayez.');
+        return;
+      }
     }
+    qc.clear();
+    qc.setQueryData(keys.me, null);
   }
 
   const sidebar = (
@@ -105,6 +113,11 @@ export function Layout({ me }: { me: Me }) {
             </button>
           ))}
         </div>
+        {logoutError && (
+          <p role="alert" className="px-2 text-[12px] text-pretty text-[oklch(0.82_0.09_27)]">
+            {logoutError}
+          </p>
+        )}
         <div className="flex items-center gap-3 border-t border-white/8 px-2 pt-3">
           <div className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--sidebar-active)] text-[13px] font-semibold text-white">
             {me.name.slice(0, 1).toUpperCase()}

@@ -1,9 +1,9 @@
 {
 	email {$ACME_EMAIL}
 	# Certificates for link domains are issued on first visit, only for hostnames
-	# declared in my-links (the app answers 200 on /internal/tls-check).
+	# declared in my-links (the app answers 200 on /_internal/tls-check).
 	on_demand_tls {
-		ask http://app:3000/internal/tls-check
+		ask http://app:3000/_internal/tls-check
 	}
 }
 

@@ -64,10 +64,11 @@ export function createApp(deps: Deps) {
   const app = new Hono();
   app.onError(onError);
 
-  app.get('/healthz', (c) => c.json({ ok: true }));
+  // Technical routes start with "_", which link slugs cannot, so they never shadow a link.
+  app.get('/_healthz', (c) => c.json({ ok: true }));
 
   // Caddy on-demand TLS: a certificate is only issued for declared hostnames.
-  app.get('/internal/tls-check', (c) => {
+  app.get('/_internal/tls-check', (c) => {
     const domain = (c.req.query('domain') ?? '').toLowerCase();
     if (!domain) return c.text('missing domain', 400);
     if (domain === config.adminHost) return c.text('ok');

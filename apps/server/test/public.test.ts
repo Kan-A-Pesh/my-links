@@ -160,6 +160,46 @@ describe('protected links (anti-bot)', () => {
     expect(countEvents(h, link.id, 'blocked')).toBe(1);
   });
 
+  it('refuses a click grant once the destination or its protection changed', async () => {
+    const h = await setup();
+    const { cookie, link } = await landing(h);
+    const reveal = async () =>
+      (await json(await h.pub('/_reveal', { json: { linkId: link.id, token: 't' } }))) as {
+        items: { ref: string; href: string }[];
+      };
+    const ref = `b${link.buttons[0]?.id}`;
+    const before = (await reveal()).items.find((i) => i.ref === ref)?.href ?? '';
+    const current = await json(await h.admin(`/api/v1/links/${link.id}`, { cookie }));
+    const edit = (buttons: unknown[]) =>
+      h.admin(`/api/v1/links/${link.id}`, {
+        cookie,
+        method: 'PUT',
+        json: {
+          domainId: h.domainId,
+          slug: 'me',
+          type: 'landing',
+          buttons,
+          socials: current.socials,
+        },
+      });
+    await edit(
+      current.buttons.map((b: { id: number }, i: number) =>
+        i === 0 ? { ...b, url: 'https://elsewhere.example.com/' } : b,
+      ),
+    );
+    expect((await h.pub(before)).status).toBe(403);
+
+    const fresh = (await reveal()).items.find((i) => i.ref === ref)?.href ?? '';
+    expect((await h.pub(fresh)).headers.get('location')).toContain('elsewhere.example.com');
+    const updated = await json(await h.admin(`/api/v1/links/${link.id}`, { cookie }));
+    await edit(
+      updated.buttons.map((b: { id: number }, i: number) =>
+        i === 0 ? { ...b, protected: false } : b,
+      ),
+    );
+    expect((await h.pub(fresh)).status).toBe(403);
+  });
+
   it('keeps protected buttons unreachable through the public button route', async () => {
     const h = await setup();
     const { link } = await landing(h);
@@ -197,10 +237,10 @@ describe('protected links (anti-bot)', () => {
     expect(go.headers.get('location')).toBe(SECRET_URL);
   });
 
-  it('redirects a public direct link immediately', async () => {
+  it('redirects a public direct link immediately and counts the click', async () => {
     const h = await setup();
     const cookie = await h.login();
-    await createLink(h, cookie, {
+    const pub = await createLink(h, cookie, {
       slug: 'pub',
       type: 'direct',
       targetUrl: PUBLIC_URL,
@@ -209,6 +249,8 @@ describe('protected links (anti-bot)', () => {
     const res = await h.pub('/pub');
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe(PUBLIC_URL);
+    expect(countEvents(h, pub.id, 'visit')).toBe(1);
+    expect(countEvents(h, pub.id, 'click')).toBe(1);
   });
 
   it('fails closed when Turnstile is not configured', async () => {
@@ -334,10 +376,30 @@ describe('public routing', () => {
     expect(await limited.text()).toContain('Trop de tentatives');
   });
 
+  it('lets links use slugs that look like technical routes', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    await createLink(h, cookie, {
+      slug: 'healthz',
+      type: 'direct',
+      protected: false,
+      targetUrl: PUBLIC_URL,
+    });
+    await createLink(h, cookie, {
+      slug: 'internal',
+      type: 'direct',
+      protected: false,
+      targetUrl: PUBLIC_URL,
+    });
+    expect((await h.pub('/healthz')).headers.get('location')).toBe(PUBLIC_URL);
+    expect((await h.pub('/internal')).headers.get('location')).toBe(PUBLIC_URL);
+    expect((await h.pub('/_healthz')).status).toBe(200);
+  });
+
   it('answers the Caddy on-demand TLS check for declared domains only', async () => {
     const h = await setup();
-    expect((await h.pub('/internal/tls-check?domain=links.test')).status).toBe(200);
-    expect((await h.pub('/internal/tls-check?domain=admin.test')).status).toBe(200);
-    expect((await h.pub('/internal/tls-check?domain=evil.test')).status).toBe(404);
+    expect((await h.pub('/_internal/tls-check?domain=links.test')).status).toBe(200);
+    expect((await h.pub('/_internal/tls-check?domain=admin.test')).status).toBe(200);
+    expect((await h.pub('/_internal/tls-check?domain=evil.test')).status).toBe(404);
   });
 });

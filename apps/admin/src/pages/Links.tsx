@@ -25,8 +25,6 @@ import {
   ArrowDown,
   ArrowUp,
   ChartBar,
-  Check,
-  Copy,
   DotsSixVertical,
   FolderPlus,
   LinkSimple,
@@ -52,6 +50,7 @@ import {
   Modal,
   PageHeader,
   Toggle,
+  CopyButton,
   buttonClass,
   cn,
   useConfirm,
@@ -71,22 +70,6 @@ function buildContainers(links: Link[], groups: Group[]): Containers {
     (c[containerKey(l.groupId)] ?? (c[NONE] ??= [])).push(l.id);
   }
   return c;
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <IconButton
-      label={done ? 'Lien copié' : 'Copier le lien'}
-      onClick={async () => {
-        await navigator.clipboard.writeText(text);
-        setDone(true);
-        setTimeout(() => setDone(false), 1500);
-      }}
-    >
-      {done ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
-    </IconButton>
-  );
 }
 
 function protectedCount(link: Link) {
@@ -175,7 +158,7 @@ function LinkRow({
             onChange={(v) => toggle.mutate(v)}
           />
         </div>
-        <CopyButton text={linkUrl(link)} />
+        <CopyButton text={linkUrl(link)} label="Copier le lien" />
         <IconButton label="Statistiques" onClick={() => navigate(`/analytics?link=${link.id}`)}>
           <ChartBar aria-hidden />
         </IconButton>
@@ -311,6 +294,15 @@ export function LinksPage() {
       ? id
       : Object.keys(containers).find((k) => containers[k]?.includes(Number(id)));
 
+  // Server-confirmed order: restored when a drag is canceled, dropped nowhere or fails to save.
+  const savedContainers = () =>
+    links.data && groups.data ? buildContainers(links.data, groups.data) : containers;
+
+  function restore() {
+    setActiveId(null);
+    setContainers(savedContainers());
+  }
+
   function onDragStart(e: DragStartEvent) {
     setActiveId(Number(e.active.id));
   }
@@ -331,9 +323,12 @@ export function LinksPage() {
   }
 
   function onDragEnd(e: DragEndEvent) {
-    setActiveId(null);
     const { active, over } = e;
-    if (!over) return;
+    if (!over) {
+      restore();
+      return;
+    }
+    setActiveId(null);
     const c = find(active.id);
     const overC = find(over.id);
     let next = containers;
@@ -349,7 +344,12 @@ export function LinksPage() {
     // Group order drives the position offset so the flat order stays stable.
     const ordered: Containers = { [NONE]: next[NONE] ?? [] };
     for (const g of groups.data ?? []) ordered[containerKey(g.id)] = next[containerKey(g.id)] ?? [];
-    reorder.mutate(ordered, { onError });
+    reorder.mutate(ordered, {
+      onError: (err) => {
+        restore();
+        onError(err);
+      },
+    });
   }
 
   const activeLink = activeId !== null ? byId.get(activeId) : undefined;
@@ -412,7 +412,7 @@ export function LinksPage() {
           onDragStart={onDragStart}
           onDragOver={onDragOver}
           onDragEnd={onDragEnd}
-          onDragCancel={() => setActiveId(null)}
+          onDragCancel={restore}
         >
           <div className="flex flex-col gap-8">
             {groupList.map((g, i) => (

@@ -87,7 +87,9 @@ footer a{color:inherit}
 input[type=password]{width:100%;height:48px;padding:0 14px;border-radius:8px;border:1px solid rgb(255 255 255 / .16);background:rgb(0 0 0 / .2);color:#fff;font-size:16px}
 button.primary{height:48px;padding:0 16px;border:0;border-radius:8px;background:#6d3fd1;color:#fff;font-weight:600;font-size:15px;cursor:pointer}
 .err{color:#fca5a5;font-size:14px}
-.warn{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:rgb(8 10 24 / .85);backdrop-filter:blur(16px)}
+.warn{position:fixed;inset:0;z-index:10;margin:0;border:0;width:100%;height:100%;max-width:none;max-height:none;display:grid;place-items:center;padding:20px;color:#fff;background:rgb(8 10 24 / .85);backdrop-filter:blur(16px)}
+.warn:not([open]){display:none}
+.warn::backdrop{background:transparent}
 .warn .row{display:flex;gap:10px}
 .warn .row>*{flex:1}
 .ghost{height:48px;padding:0 16px;border-radius:8px;border:1px solid rgb(255 255 255 / .2);background:transparent;color:#fff;font-weight:600;font-size:15px;cursor:pointer}
@@ -194,17 +196,15 @@ function background(l: Landing) {
 }
 
 function sensitiveOverlay(nonce: string) {
+  // Rendered open so the warning still covers the page without JavaScript; the script
+  // re-opens it as a modal dialog, which makes the page behind it inert and traps focus.
   const js = `(function(){var w=document.getElementById('ml-warn');var k='ml18';
 try{if(sessionStorage.getItem(k)==='1'){w.remove();return;}}catch(e){}
-document.getElementById('ml-warn-ok').addEventListener('click',function(){try{sessionStorage.setItem(k,'1');}catch(e){}w.remove();});
+w.close();w.showModal();
+w.addEventListener('cancel',function(e){e.preventDefault();});
+document.getElementById('ml-warn-ok').addEventListener('click',function(){try{sessionStorage.setItem(k,'1');}catch(e){}w.close();w.remove();});
 document.getElementById('ml-warn-no').addEventListener('click',function(){history.length>1?history.back():location.replace('about:blank');});})();`;
-  return html`<div
-      class="warn"
-      id="ml-warn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="ml-warn-title"
-    >
+  return html`<dialog class="warn" id="ml-warn" open aria-labelledby="ml-warn-title">
       <div class="card">
         <h1 id="ml-warn-title">Contenu sensible</h1>
         <p>
@@ -213,10 +213,12 @@ document.getElementById('ml-warn-no').addEventListener('click',function(){histor
         </p>
         <div class="row">
           <button class="ghost" id="ml-warn-no" type="button">Quitter</button>
-          <button class="primary" id="ml-warn-ok" type="button">J’ai 18 ans ou plus</button>
+          <button class="primary" id="ml-warn-ok" type="button" autofocus>
+            J’ai 18 ans ou plus
+          </button>
         </div>
       </div>
-    </div>
+    </dialog>
     <script nonce="${nonce}">
       ${raw(js)};
     </script>`;

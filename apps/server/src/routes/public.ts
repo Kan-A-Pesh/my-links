@@ -36,6 +36,8 @@ const clickPayloadSchema = z.object({
   k: z.enum(['b', 's', 'l']),
   id: z.number().int().positive(),
   l: z.number().int().positive(),
+  /** Fingerprint of the destination the grant was issued for. */
+  v: z.string(),
   exp: z.number(),
 });
 
@@ -199,8 +201,52 @@ export function publicRoutes(deps: Deps) {
     };
   }
 
-  function clickToken(k: 'b' | 's' | 'l', id: number, linkId: number): string {
-    return `/_c/${signToken(config.appSecret, 'click', { k, id, l: linkId, exp: deps.now() + CLICK_TOKEN_TTL_MS })}`;
+  /**
+   * Current destination of a protected item, or null when it no longer exists, is hidden or
+   * is not protected anymore. Grants are bound to its fingerprint, so editing the item
+   * invalidates grants issued for the previous destination.
+   */
+  function protectedTarget(
+    row: LinkRow,
+    k: 'b' | 's' | 'l',
+    id: number,
+  ): { url: string; buttonId: number | null } | null {
+    if (k === 'l') {
+      return row.id === id && row.type === 'direct' && row.protected && row.targetUrl
+        ? { url: row.targetUrl, buttonId: null }
+        : null;
+    }
+    if (k === 'b') {
+      const b = db
+        .select()
+        .from(buttons)
+        .where(and(eq(buttons.id, id), eq(buttons.linkId, row.id)))
+        .get();
+      if (!b || !b.visible || !b.protected) return null;
+      const btn = toButton(b);
+      return { url: buildButtonUrl(btn.url, btn.utm, btn.params), buttonId: b.id };
+    }
+    const so = db
+      .select()
+      .from(socials)
+      .where(and(eq(socials.id, id), eq(socials.linkId, row.id)))
+      .get();
+    return so?.protected ? { url: so.url, buttonId: null } : null;
+  }
+
+  const fingerprint = (url: string) => sha256(url).slice(0, 16);
+
+  function clickToken(row: LinkRow, k: 'b' | 's' | 'l', id: number): string | null {
+    const target = protectedTarget(row, k, id);
+    if (!target) return null;
+    const payload = {
+      k,
+      id,
+      l: row.id,
+      v: fingerprint(target.url),
+      exp: deps.now() + CLICK_TOKEN_TTL_MS,
+    };
+    return `/_c/${signToken(config.appSecret, 'click', payload)}`;
   }
 
   /** Geo + password gates shared by every public entry point. Returns a response when blocked. */
@@ -250,10 +296,11 @@ export function publicRoutes(deps: Deps) {
     }
 
     if (row.type === 'direct') {
-      if (!row.targetUrl) return c.json({ error: 'Introuvable' }, 404);
-      return c.json({ href: clickToken('l', row.id, row.id) });
+      const href = clickToken(row, 'l', row.id);
+      if (!href) return c.json({ error: 'Introuvable' }, 404);
+      return c.json({ href });
     }
-    const items = [
+    const refs = [
       ...db
         .select({ id: buttons.id })
         .from(buttons)
@@ -262,15 +309,19 @@ export function publicRoutes(deps: Deps) {
         )
         .orderBy(asc(buttons.position))
         .all()
-        .map((b) => ({ ref: `b${b.id}`, href: clickToken('b', b.id, row.id) })),
+        .map((b) => ({ k: 'b' as const, id: b.id })),
       ...db
         .select({ id: socials.id })
         .from(socials)
         .where(and(eq(socials.linkId, row.id), eq(socials.protected, true)))
         .orderBy(asc(socials.position))
         .all()
-        .map((s) => ({ ref: `s${s.id}`, href: clickToken('s', s.id, row.id) })),
+        .map((so) => ({ k: 's' as const, id: so.id })),
     ];
+    const items = refs.flatMap((r) => {
+      const href = clickToken(row, r.k, r.id);
+      return href ? [{ ref: `${r.k}${r.id}`, href }] : [];
+    });
     return c.json({ items });
   });
 
@@ -296,32 +347,10 @@ export function publicRoutes(deps: Deps) {
     }
     if (!geoAllowed(row, visitor(c).country) || !passwordOk(c, row)) return denied();
 
-    let destination: string | null = null;
-    let buttonId: number | null = null;
-    if (p.k === 'l') {
-      destination = row.id === p.id && row.type === 'direct' ? row.targetUrl : null;
-    } else if (p.k === 'b') {
-      const b = db
-        .select()
-        .from(buttons)
-        .where(and(eq(buttons.id, p.id), eq(buttons.linkId, row.id)))
-        .get();
-      if (b?.visible) {
-        const btn = toButton(b);
-        destination = buildButtonUrl(btn.url, btn.utm, btn.params);
-        buttonId = b.id;
-      }
-    } else {
-      const s = db
-        .select()
-        .from(socials)
-        .where(and(eq(socials.id, p.id), eq(socials.linkId, row.id)))
-        .get();
-      destination = s?.url ?? null;
-    }
-    if (!destination) return denied();
-    track(c, row.id, 'click', buttonId);
-    return c.redirect(destination, 302);
+    const target = protectedTarget(row, p.k, p.id);
+    if (!target || fingerprint(target.url) !== p.v) return denied();
+    track(c, row.id, 'click', target.buttonId);
+    return c.redirect(target.url, 302);
   });
 
   /* ---------------- public (unprotected) items ---------------- */
@@ -379,9 +408,9 @@ export function publicRoutes(deps: Deps) {
         passwordPage({ meta: meta(c, row), error, action: `/${row.slug}` }),
         403,
       );
-    if (passwordLimiter.blocked(key)) return page('Trop de tentatives, réessayez dans 15 minutes.');
+    // Counted before the slow hash check so parallel submissions cannot bypass the limit.
+    if (!passwordLimiter.hit(key)) return page('Trop de tentatives, réessayez dans 15 minutes.');
     if (!(await verifyPassword(row.passwordHash, password))) {
-      passwordLimiter.hit(key);
       return page('Mot de passe incorrect.');
     }
     passwordLimiter.reset(key);
@@ -421,7 +450,10 @@ export function publicRoutes(deps: Deps) {
 
     if (row.type === 'direct') {
       if (!row.targetUrl) return notFound(c, domain);
-      if (!row.protected) return c.redirect(row.targetUrl, 302);
+      if (!row.protected) {
+        track(c, row.id, 'click');
+        return c.redirect(row.targetUrl, 302);
+      }
       // Known bots will not run the challenge: count the attempt as blocked right away.
       if (v.isBot) track(c, row.id, 'blocked');
       const p = protection('direct');

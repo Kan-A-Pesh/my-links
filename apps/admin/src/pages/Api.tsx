@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Key, Plus, Trash } from '@phosphor-icons/react';
+import { Key, Plus, Trash } from '@phosphor-icons/react';
 import { api, errorMessage } from '../lib/api';
 import { keys, useApiKeys, useMutate } from '../lib/hooks';
 import {
@@ -16,27 +16,18 @@ import {
   PageHeader,
   ListSkeleton,
   useConfirm,
+  CopyButton,
 } from '../components/ui';
 
 const dt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
 function CopyBlock({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
   return (
     <div className="flex items-center gap-2 rounded-lg bg-surface-2 py-1 pr-1 pl-3">
       <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-[12px] leading-relaxed whitespace-pre">
         {text}
       </pre>
-      <IconButton
-        label={done ? 'Copié' : 'Copier'}
-        onClick={async () => {
-          await navigator.clipboard.writeText(text);
-          setDone(true);
-          setTimeout(() => setDone(false), 1500);
-        }}
-      >
-        {done ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
-      </IconButton>
+      <CopyButton text={text} />
     </div>
   );
 }

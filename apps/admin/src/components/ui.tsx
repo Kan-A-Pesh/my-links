@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { CircleNotch, X } from '@phosphor-icons/react';
+import { Check, CircleNotch, Copy, Warning, X } from '@phosphor-icons/react';
 
 export function cn(...parts: ClassValue[]): string {
   return twMerge(clsx(parts));
@@ -482,5 +482,37 @@ export function Spinner() {
     >
       <CircleNotch size={24} className="animate-spin" aria-hidden />
     </div>
+  );
+}
+
+/** Icon button that copies text and confirms (or reports a refused clipboard) for 1.5 s. */
+export function CopyButton({ text, label = 'Copier' }: { text: string; label?: string }) {
+  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  async function copy() {
+    clearTimeout(timer.current);
+    try {
+      await navigator.clipboard.writeText(text);
+      setState('done');
+    } catch {
+      setState('failed');
+    }
+    timer.current = setTimeout(() => setState('idle'), 1500);
+  }
+  const current = state === 'done' ? 'Copié' : state === 'failed' ? 'Copie impossible' : label;
+  return (
+    <IconButton label={current} onClick={copy}>
+      {state === 'done' ? (
+        <Check className="text-success" aria-hidden />
+      ) : state === 'failed' ? (
+        <Warning className="text-danger" aria-hidden />
+      ) : (
+        <Copy aria-hidden />
+      )}
+      <span className="sr-only" aria-live="polite">
+        {state === 'idle' ? '' : current}
+      </span>
+    </IconButton>
   );
 }

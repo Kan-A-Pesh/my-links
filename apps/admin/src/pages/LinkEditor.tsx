@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -234,39 +234,47 @@ function ProtectToggle({
   onChange: (v: boolean) => void;
   compact?: boolean;
 }) {
+  const name = useId();
+  const options = [
+    {
+      checked: value,
+      set: true,
+      label: 'Protégé',
+      Glyph: ShieldCheck,
+      active: 'bg-success text-white',
+    },
+    {
+      checked: !value,
+      set: false,
+      label: 'Public',
+      Glyph: ShieldSlash,
+      active: 'bg-surface text-fg',
+    },
+  ];
   return (
-    <div
-      className="flex rounded-lg border border-subtle bg-surface-2 p-0.5 text-[12px] font-medium"
-      role="radiogroup"
-      aria-label="Visibilité pour les robots"
-    >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={value}
-        onClick={() => onChange(true)}
-        className={cn(
-          'flex items-center gap-1 rounded-md px-2 py-1 transition-colors duration-150',
-          value ? 'bg-success text-white' : 'text-muted hover:text-fg',
-        )}
-      >
-        <ShieldCheck aria-hidden />
-        {!compact && 'Protégé'}
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={!value}
-        onClick={() => onChange(false)}
-        className={cn(
-          'flex items-center gap-1 rounded-md px-2 py-1 transition-colors duration-150',
-          !value ? 'bg-surface text-fg' : 'text-muted hover:text-fg',
-        )}
-      >
-        <ShieldSlash aria-hidden />
-        {!compact && 'Public'}
-      </button>
-    </div>
+    <fieldset className="flex shrink-0 rounded-lg border border-subtle bg-surface-2 p-0.5 text-[12px] font-medium">
+      <legend className="sr-only">Visibilité pour les robots</legend>
+      {options.map((o) => (
+        <label
+          key={o.label}
+          title={o.label}
+          className={cn(
+            'flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 transition-[background-color,color] duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--accent)]',
+            o.checked ? o.active : 'text-muted hover:text-fg',
+          )}
+        >
+          <input
+            type="radio"
+            name={name}
+            className="sr-only"
+            checked={o.checked}
+            onChange={() => onChange(o.set)}
+          />
+          <o.Glyph aria-hidden />
+          <span className={compact ? 'sr-only' : undefined}>{o.label}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

@@ -271,23 +271,26 @@ export function apiRoutes(deps: Deps) {
     return c.json(toUser(row), 201);
   });
 
-  const otherAdmins = (id: number) =>
-    db
-      .select({ n: count() })
-      .from(users)
-      .where(and(eq(users.role, 'admin'), ne(users.id, id)))
-      .get()?.n ?? 0;
+  // Runs inside the write transaction: better-sqlite3 transactions are synchronous, so the
+  // check and the write cannot interleave with another request.
+  const assertAdminRemains = (tx: Pick<typeof db, 'select'>, id: number) => {
+    const others =
+      tx
+        .select({ n: count() })
+        .from(users)
+        .where(and(eq(users.role, 'admin'), ne(users.id, id)))
+        .get()?.n ?? 0;
+    if (others === 0) throw httpError(409, 'Il doit rester au moins un administrateur');
+  };
 
   team.patch('/:id', async (c) => {
     const id = parseId(c.req.param('id'));
     const input = await parseJson(c, userUpdateSchema);
-    const user = db.select().from(users).where(eq(users.id, id)).get();
-    if (!user) throw httpError(404, 'Utilisateur introuvable');
-    if (input.role === 'editor' && user.role === 'admin' && otherAdmins(id) === 0) {
-      throw httpError(409, 'Il doit rester au moins un administrateur');
-    }
     const passwordHash = input.password ? await hashPassword(input.password) : undefined;
-    db.transaction((tx) => {
+    const updated = db.transaction((tx) => {
+      const user = tx.select().from(users).where(eq(users.id, id)).get();
+      if (!user) throw httpError(404, 'Utilisateur introuvable');
+      if (input.role === 'editor' && user.role === 'admin') assertAdminRemains(tx, id);
       tx.update(users)
         .set({
           ...(input.name !== undefined ? { name: input.name } : {}),
@@ -298,8 +301,8 @@ export function apiRoutes(deps: Deps) {
         .run();
       // A reset password signs the user out everywhere.
       if (passwordHash) tx.delete(sessions).where(eq(sessions.userId, id)).run();
+      return tx.select().from(users).where(eq(users.id, id)).get();
     });
-    const updated = db.select().from(users).where(eq(users.id, id)).get();
     if (!updated) throw httpError(404, 'Utilisateur introuvable');
     return c.json(toUser(updated));
   });
@@ -308,12 +311,12 @@ export function apiRoutes(deps: Deps) {
     const id = parseId(c.req.param('id'));
     if (id === c.get('principal').userId)
       throw httpError(409, 'Vous ne pouvez pas supprimer votre propre compte');
-    const user = db.select().from(users).where(eq(users.id, id)).get();
-    if (!user) throw httpError(404, 'Utilisateur introuvable');
-    if (user.role === 'admin' && otherAdmins(id) === 0) {
-      throw httpError(409, 'Il doit rester au moins un administrateur');
-    }
-    db.delete(users).where(eq(users.id, id)).run();
+    db.transaction((tx) => {
+      const user = tx.select().from(users).where(eq(users.id, id)).get();
+      if (!user) throw httpError(404, 'Utilisateur introuvable');
+      if (user.role === 'admin') assertAdminRemains(tx, id);
+      tx.delete(users).where(eq(users.id, id)).run();
+    });
     return c.json({ ok: true });
   });
 

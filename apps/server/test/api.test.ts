@@ -43,6 +43,43 @@ describe('authentication', () => {
     ).toBe(200);
   });
 
+  it('counts parallel login attempts before checking the password', async () => {
+    const h = await setup();
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        h.admin('/api/v1/auth/login', { json: { email: 'owner@test.dev', password: 'wrong' } }),
+      ),
+    );
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(3);
+  });
+
+  it('invalidates a pending two-factor login when the password changes', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const setupRes = await json(
+      await h.admin('/api/v1/auth/totp/setup', { cookie, method: 'POST' }),
+    );
+    await h.admin('/api/v1/auth/totp/confirm', {
+      cookie,
+      json: { code: totpNow(setupRes.secret, h.clock.now) },
+    });
+    const step1 = await json(
+      await h.admin('/api/v1/auth/login', {
+        json: { email: 'owner@test.dev', password: PASSWORD },
+      }),
+    );
+    await h.admin('/api/v1/auth/password', {
+      cookie,
+      json: { currentPassword: PASSWORD, newPassword: 'a-brand-new-password' },
+    });
+    const res = await h.admin('/api/v1/auth/login/totp', {
+      json: { ticket: step1.ticket, code: totpNow(setupRes.secret, h.clock.now) },
+    });
+    expect(res.status).toBe(401);
+  });
+
   it('rejects cookie-authenticated writes from another origin (CSRF)', async () => {
     const h = await setup();
     const cookie = await h.login();

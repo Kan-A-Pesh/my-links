@@ -65,14 +65,19 @@ export function LoginPage() {
         </div>
         <div className="flex flex-col gap-4">
           {ticket ? (
-            <Field label="Code" htmlFor="code" error={error}>
+            <Field
+              label="Code"
+              htmlFor="code"
+              error={error}
+              hint="Code à 6 chiffres ou code de secours."
+            >
               <Input
                 id="code"
                 name="code"
-                inputMode="numeric"
+                autoCapitalize="none"
                 autoComplete="one-time-code"
                 spellCheck={false}
-                placeholder="123456…"
+                placeholder="123456 ou a1b2c-3d4e5…"
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}

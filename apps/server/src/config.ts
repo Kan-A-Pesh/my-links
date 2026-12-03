@@ -36,10 +36,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   let turnstile: Config['turnstile'] = null;
   if (env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY) {
+    const testKeys =
+      env.TURNSTILE_SITE_KEY === TURNSTILE_TEST_KEYS.siteKey ||
+      env.TURNSTILE_SECRET_KEY === TURNSTILE_TEST_KEYS.secretKey;
+    if (production && testKeys) {
+      throw new Error(
+        'Les clés de test Turnstile laissent passer tous les robots : utilisez vos vraies clés en production',
+      );
+    }
     turnstile = {
       siteKey: env.TURNSTILE_SITE_KEY,
       secretKey: env.TURNSTILE_SECRET_KEY,
-      testMode: env.TURNSTILE_SITE_KEY === TURNSTILE_TEST_KEYS.siteKey,
+      testMode: testKeys,
     };
   } else if (!production) {
     turnstile = { ...TURNSTILE_TEST_KEYS, testMode: true };
