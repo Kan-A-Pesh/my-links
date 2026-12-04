@@ -190,6 +190,8 @@ export function publicRoutes(deps: Deps) {
 
   /** Redirect to a stored destination, canonicalized; an unusable value is a dead link. */
   function go(c: Context, url: string) {
+    // Redirects depend on the visitor (geo, password, protection state): never cacheable.
+    noStore(c);
     const target = canonicalRedirect(url);
     if (!target) {
       return htmlPage(
@@ -482,6 +484,7 @@ export function publicRoutes(deps: Deps) {
         maxAge: PASSWORD_COOKIE_TTL_MS / 1000,
       },
     );
+    noStore(c);
     return c.redirect(`/${row.slug}`, 303);
   });
 

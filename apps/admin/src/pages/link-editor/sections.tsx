@@ -459,21 +459,18 @@ export function ButtonsSection({ ed }: { ed: Editor }) {
             strategy={verticalListSortingStrategy}
           >
             <ul className="flex flex-col gap-2">
-              {f.buttons.map((b, i) => (
+              {f.buttons.map((b) => (
                 <ButtonEditor
                   key={b.key}
                   b={b}
-                  onChange={(nb) =>
-                    set(
-                      'buttons',
-                      f.buttons.map((x, j) => (j === i ? nb : x)),
-                    )
+                  onChange={(patch) =>
+                    setF((s) => ({
+                      ...s,
+                      buttons: s.buttons.map((x) => (x.key === b.key ? { ...x, ...patch } : x)),
+                    }))
                   }
                   onRemove={() =>
-                    set(
-                      'buttons',
-                      f.buttons.filter((_, j) => j !== i),
-                    )
+                    setF((s) => ({ ...s, buttons: s.buttons.filter((x) => x.key !== b.key) }))
                   }
                 />
               ))}

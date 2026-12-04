@@ -235,6 +235,22 @@ describe('authentication', () => {
     expect(keys).toHaveLength(0);
   });
 
+  it('lets API keys write domains while active, and editors never', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    const { key, id } = await json(
+      await h.admin('/api/v1/api-keys', { cookie, json: { name: 'k' } }),
+    );
+    const bearer = { authorization: `Bearer ${key}` };
+    expect(
+      (await h.admin('/api/v1/domains', { headers: bearer, json: { hostname: 'k.test' } })).status,
+    ).toBe(201);
+    await h.admin(`/api/v1/api-keys/${id}`, { cookie, method: 'DELETE' });
+    expect(
+      (await h.admin('/api/v1/domains', { headers: bearer, json: { hostname: 'k2.test' } })).status,
+    ).toBe(401);
+  });
+
   it('rejects oversized JSON bodies before parsing them', async () => {
     const h = await setup();
     const res = await h.admin('/api/v1/auth/login', {

@@ -85,6 +85,16 @@ export function apiRoutes(deps: Deps) {
     if (!actor) throw httpError(401, 'Session expirée');
     if (actor.role !== 'admin') throw httpError(403, 'Réservé aux administrateurs connectés');
   };
+  /** Write-time check for admin writes open to API keys: the key must still be active. */
+  const assertWriterAdmin = (tx: Pick<typeof db, 'select'>, principal: Principal) => {
+    if (principal.kind === 'session') return assertActorAdmin(tx, principal);
+    const key = tx
+      .select({ id: apiKeys.id })
+      .from(apiKeys)
+      .where(and(eq(apiKeys.id, principal.apiKeyId ?? 0), isNull(apiKeys.revokedAt)))
+      .get();
+    if (!key) throw httpError(401, 'Clé API révoquée');
+  };
 
   /* ---------------- system ---------------- */
   app.get('/system', (c) => {
@@ -213,23 +223,33 @@ export function apiRoutes(deps: Deps) {
     const input = await parseJson(c, domainInputSchema);
     if (input.hostname === deps.config.adminHost)
       throw httpError(400, 'Ce domaine est réservé à l’admin');
-    if (
-      db.select({ id: domains.id }).from(domains).where(eq(domains.hostname, input.hostname)).get()
-    ) {
-      throw httpError(409, 'Domaine déjà déclaré');
-    }
-    const row = db.insert(domains).values(input).returning().get();
+    const row = db.transaction((tx) => {
+      assertWriterAdmin(tx, c.get('principal'));
+      if (
+        tx
+          .select({ id: domains.id })
+          .from(domains)
+          .where(eq(domains.hostname, input.hostname))
+          .get()
+      ) {
+        throw httpError(409, 'Domaine déjà déclaré');
+      }
+      return tx.insert(domains).values(input).returning().get();
+    });
     return c.json({ ...row, linkCount: 0 }, 201);
   });
 
   app.patch('/domains/:id', requireAdmin, async (c) => {
     const input = await parseJson(c, domainUpdateSchema);
-    const row = db
-      .update(domains)
-      .set(input)
-      .where(eq(domains.id, parseId(c.req.param('id'))))
-      .returning()
-      .get();
+    const row = db.transaction((tx) => {
+      assertWriterAdmin(tx, c.get('principal'));
+      return tx
+        .update(domains)
+        .set(input)
+        .where(eq(domains.id, parseId(c.req.param('id'))))
+        .returning()
+        .get();
+    });
     if (!row) throw httpError(404, 'Domaine introuvable');
     return c.json(domainsWithCounts(deps).find((d) => d.id === row.id));
   });
@@ -238,7 +258,10 @@ export function apiRoutes(deps: Deps) {
     const id = parseId(c.req.param('id'));
     const used = db.select({ n: count() }).from(links).where(eq(links.domainId, id)).get()?.n ?? 0;
     if (used > 0) throw httpError(409, 'Supprimez ou déplacez d’abord les liens de ce domaine');
-    const res = db.delete(domains).where(eq(domains.id, id)).run();
+    const res = db.transaction((tx) => {
+      assertWriterAdmin(tx, c.get('principal'));
+      return tx.delete(domains).where(eq(domains.id, id)).run();
+    });
     if (res.changes === 0) throw httpError(404, 'Domaine introuvable');
     return c.json({ ok: true });
   });

@@ -449,6 +449,39 @@ describe('public routing', () => {
     expect((await h.pub('/geo')).headers.get('location')).toBe(PUBLIC_URL);
   });
 
+  it('never lets caches store gated redirects', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    await createLink(h, cookie, {
+      slug: 'g',
+      type: 'direct',
+      protected: false,
+      targetUrl: PUBLIC_URL,
+      geoMode: 'block',
+      geoCountries: ['FR'],
+      geoFallbackUrl: 'https://fallback.example.com/',
+    });
+    h.geo.country = 'FR';
+    expect((await h.pub('/g')).headers.get('cache-control')).toBe('no-store');
+    h.geo.country = 'BE';
+    const ok = await h.pub('/g');
+    expect(ok.headers.get('location')).toBe(PUBLIC_URL);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+    await createLink(h, cookie, {
+      slug: 'pw',
+      type: 'direct',
+      protected: false,
+      targetUrl: PUBLIC_URL,
+      password: 'open-sesame',
+    });
+    const form = await h.pub('/pw', {
+      method: 'POST',
+      body: new URLSearchParams({ password: 'open-sesame' }),
+    });
+    expect(form.status).toBe(303);
+    expect(form.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('treats an unknown country as not listed in allow mode', async () => {
     const h = await setup();
     const cookie = await h.login();

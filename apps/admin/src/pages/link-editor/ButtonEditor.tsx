@@ -14,7 +14,9 @@ export function ButtonEditor({
   onRemove,
 }: {
   b: ButtonForm;
-  onChange: (b: ButtonForm) => void;
+  /** Fields to change; merged into the current button, so late async updates (upload)
+   * cannot overwrite edits made in the meantime. */
+  onChange: (patch: Partial<ButtonForm>) => void;
   onRemove: () => void;
 }) {
   const sortable = useSortable({ id: b.key });
@@ -51,14 +53,10 @@ export function ButtonEditor({
           {b.label || 'Nouveau bouton'}
           <span className="ml-2 text-[12px] font-normal text-muted">{b.url}</span>
         </button>
-        <ProtectToggle
-          compact
-          value={b.protected}
-          onChange={(v) => onChange({ ...b, protected: v })}
-        />
+        <ProtectToggle compact value={b.protected} onChange={(v) => onChange({ protected: v })} />
         <IconButton
           label={b.visible ? 'Masquer le bouton' : 'Afficher le bouton'}
-          onClick={() => onChange({ ...b, visible: !b.visible })}
+          onClick={() => onChange({ visible: !b.visible })}
         >
           {b.visible ? <Eye aria-hidden /> : <EyeSlash aria-hidden />}
         </IconButton>
@@ -79,7 +77,7 @@ export function ButtonEditor({
               <Input
                 id={`${b.key}-label`}
                 value={b.label}
-                onChange={(e) => onChange({ ...b, label: e.target.value })}
+                onChange={(e) => onChange({ label: e.target.value })}
               />
             </Field>
             <Field label="URL" htmlFor={`${b.key}-url`}>
@@ -87,7 +85,7 @@ export function ButtonEditor({
                 id={`${b.key}-url`}
                 placeholder="https://exemple.com/…"
                 value={b.url}
-                onChange={(e) => onChange({ ...b, url: e.target.value })}
+                onChange={(e) => onChange({ url: e.target.value })}
               />
             </Field>
           </div>
@@ -95,7 +93,7 @@ export function ButtonEditor({
             <MediaInput
               id={`${b.key}-thumb`}
               value={b.thumbnail}
-              onChange={(v) => onChange({ ...b, thumbnail: v })}
+              onChange={(v) => onChange({ thumbnail: v })}
             />
           </Field>
           <button
@@ -118,7 +116,7 @@ export function ButtonEditor({
                     <Input
                       id={`${b.key}-utm-${k}`}
                       value={b.utm[k]}
-                      onChange={(e) => onChange({ ...b, utm: { ...b.utm, [k]: e.target.value } })}
+                      onChange={(e) => onChange({ utm: { ...b.utm, [k]: e.target.value } })}
                     />
                   </Field>
                 ))}
@@ -133,7 +131,6 @@ export function ButtonEditor({
                       value={p.key}
                       onChange={(e) =>
                         onChange({
-                          ...b,
                           params: b.params.map((x, j) =>
                             j === i ? { ...x, key: e.target.value } : x,
                           ),
@@ -146,7 +143,6 @@ export function ButtonEditor({
                       value={p.value}
                       onChange={(e) =>
                         onChange({
-                          ...b,
                           params: b.params.map((x, j) =>
                             j === i ? { ...x, value: e.target.value } : x,
                           ),
@@ -155,7 +151,7 @@ export function ButtonEditor({
                     />
                     <IconButton
                       label="Retirer le paramètre"
-                      onClick={() => onChange({ ...b, params: b.params.filter((_, j) => j !== i) })}
+                      onClick={() => onChange({ params: b.params.filter((_, j) => j !== i) })}
                     >
                       <Trash aria-hidden />
                     </IconButton>
@@ -164,7 +160,7 @@ export function ButtonEditor({
                 <Button
                   size="sm"
                   className="self-start"
-                  onClick={() => onChange({ ...b, params: [...b.params, { key: '', value: '' }] })}
+                  onClick={() => onChange({ params: [...b.params, { key: '', value: '' }] })}
                 >
                   <Plus aria-hidden /> Paramètre
                 </Button>

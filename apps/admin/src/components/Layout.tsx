@@ -22,7 +22,7 @@ import { ApiError, api } from '../lib/api';
 import { keys } from '../lib/hooks';
 import { useTheme, type Theme } from '../lib/theme';
 import { Logo } from './Logo';
-import { SegmentedControl, cn } from './ui';
+import { IconButton, SegmentedControl, cn } from './ui';
 
 const NAV: { to: string; label: string; icon: Icon; end?: boolean; admin?: boolean }[] = [
   { to: '/', label: 'Dashboard', icon: SquaresFour, end: true },
@@ -128,15 +128,13 @@ export function Layout({ me }: { me: Me }) {
             <p className="truncate text-[13px] font-medium text-white">{me.name}</p>
             <p className="text-[12px]">{me.role === 'admin' ? 'Administrateur' : 'Éditeur'}</p>
           </div>
-          <button
-            type="button"
+          <IconButton
+            label="Se déconnecter"
             onClick={logout}
-            aria-label="Se déconnecter"
-            title="Se déconnecter"
-            className="grid size-10 place-items-center rounded-lg transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-active)] hover:text-white"
+            className="text-[var(--sidebar-text)] hover:bg-[var(--sidebar-active)] hover:text-white"
           >
             <SignOut aria-hidden />
-          </button>
+          </IconButton>
         </div>
       </div>
     </nav>
