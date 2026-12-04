@@ -622,4 +622,31 @@ describe('branding', () => {
       ).status,
     ).toBe(403);
   });
+
+  it('keeps the interface name out of reach of API keys, demoted admins and colons', async () => {
+    const h = await setup();
+    await h.createUser('second@test.dev', 'admin');
+    const owner = await h.login();
+    const second = await h.login('second@test.dev');
+    const put = (opts: { cookie?: string; headers?: Record<string, string> }, name: string) =>
+      h.admin('/api/v1/settings/branding', { ...opts, method: 'PUT', json: { name } });
+
+    expect((await put({ cookie: owner }, 'Studio:West')).status).toBe(400);
+
+    const { key } = await json(
+      await h.admin('/api/v1/api-keys', { cookie: owner, json: { name: 'k' } }),
+    );
+    expect((await put({ headers: { authorization: `Bearer ${key}` } }, 'Par clé')).status).toBe(
+      403,
+    );
+
+    const me = await json(await h.admin('/api/v1/auth/me', { cookie: owner }));
+    await h.admin(`/api/v1/users/${me.id}`, {
+      cookie: second,
+      method: 'PATCH',
+      json: { role: 'editor' },
+    });
+    expect((await put({ cookie: owner }, 'Après rétrogradation')).status).toBe(403);
+    expect(await json(await h.admin('/api/v1/auth/branding'))).toEqual({ name: 'Mes liens' });
+  });
 });

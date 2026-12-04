@@ -12,7 +12,7 @@ export function getBrandName(db: DB): string {
   );
 }
 
-export function setBrandName(db: DB, name: string): void {
+export function setBrandName(db: Pick<DB, 'insert'>, name: string): void {
   db.insert(settings)
     .values({ key: BRAND_NAME, value: name })
     .onConflictDoUpdate({ target: settings.key, set: { value: name } })

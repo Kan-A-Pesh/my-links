@@ -112,9 +112,14 @@ export function apiRoutes(deps: Deps) {
   });
 
   /* ---------------- settings ---------------- */
-  app.put('/settings/branding', requireAdmin, async (c) => {
+  // Interface settings belong to signed-in admins, not to API keys (whose documented
+  // scope is links, groups, domains, uploads and statistics).
+  app.put('/settings/branding', requireAdminSession, async (c) => {
     const { name } = await parseJson(c, brandingSchema);
-    setBrandName(db, name);
+    db.transaction((tx) => {
+      assertActorAdmin(tx, c.get('principal'));
+      setBrandName(tx, name);
+    });
     return c.json({ name } satisfies Branding);
   });
 
