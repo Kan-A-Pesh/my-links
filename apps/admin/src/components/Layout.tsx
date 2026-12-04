@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   ChartBar,
   Desktop,
+  GearSix,
   Globe,
   Key,
   LinkSimple,
@@ -19,7 +20,7 @@ import {
 } from '@phosphor-icons/react';
 import type { Me } from '@my-links/shared';
 import { ApiError, api } from '../lib/api';
-import { keys } from '../lib/hooks';
+import { keys, useBrandName } from '../lib/hooks';
 import { useTheme, type Theme } from '../lib/theme';
 import { Logo } from './Logo';
 import { IconButton, SegmentedControl, cn } from './ui';
@@ -31,6 +32,7 @@ const NAV: { to: string; label: string; icon: Icon; end?: boolean; admin?: boole
   { to: '/domains', label: 'Domaines', icon: Globe },
   { to: '/team', label: 'Équipe', icon: Users, admin: true },
   { to: '/api', label: 'API & MCP', icon: Key, admin: true },
+  { to: '/settings', label: 'Réglages', icon: GearSix, admin: true },
   { to: '/profile', label: 'Profil', icon: User },
 ];
 
@@ -51,6 +53,7 @@ export function Layout({ me }: { me: Me }) {
     if (!open && d.open) d.close();
   }, [open]);
   const qc = useQueryClient();
+  const brandName = useBrandName();
 
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
@@ -77,8 +80,8 @@ export function Layout({ me }: { me: Me }) {
     >
       <div className="mb-7 flex items-center gap-2.5 px-2.5">
         <Logo className="size-7" />
-        <span translate="no" className="text-[15px] font-semibold text-white">
-          my-links
+        <span translate="no" className="truncate text-[15px] font-semibold text-white">
+          {brandName}
         </span>
       </div>
       {NAV.filter((n) => !n.admin || me.role === 'admin').map((n) => (
@@ -174,8 +177,8 @@ export function Layout({ me }: { me: Me }) {
             {open ? <X size={20} aria-hidden /> : <List size={20} aria-hidden />}
           </button>
           <Logo className="size-6" />
-          <span translate="no" className="font-semibold">
-            my-links
+          <span translate="no" className="truncate font-semibold">
+            {brandName}
           </span>
         </header>
         <main id="main" className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-12">

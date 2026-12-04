@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Key, Plus, Trash } from '@phosphor-icons/react';
 import { api, errorMessage } from '../lib/api';
-import { keys, useApiKeys, useMutate } from '../lib/hooks';
+import { keys, useApiKeys, useBrandName, useMutate } from '../lib/hooks';
 import {
   Alert,
   Badge,
@@ -33,8 +33,21 @@ function CopyBlock({ text }: { text: string }) {
   );
 }
 
+/** Connector name for `claude mcp add`: the interface name as a slug. */
+function slugify(name: string): string {
+  const slug = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || 'liens';
+}
+
 export function ApiPage() {
   const list = useApiKeys();
+  const brandName = useBrandName();
+  const mcpName = slugify(brandName);
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
@@ -137,7 +150,7 @@ export function ApiPage() {
         <Card>
           <CardHeader
             title="Serveur MCP"
-            description="Ajoutez my-links comme connecteur dans Claude (HTTP streamable)."
+            description={`Ajoutez ${brandName || 'cette instance'} comme connecteur dans Claude (HTTP streamable).`}
           />
           <div className="flex flex-col gap-3 px-5 py-5 text-sm">
             <Field label="URL du serveur">
@@ -145,7 +158,7 @@ export function ApiPage() {
             </Field>
             <p className="text-muted">Claude Code :</p>
             <CopyBlock
-              text={`claude mcp add --transport http my-links ${origin}/mcp --header "Authorization: Bearer mlk_…"`}
+              text={`claude mcp add --transport http ${mcpName} ${origin}/mcp --header "Authorization: Bearer mlk_…"`}
             />
             <p className="text-muted">
               Outils : list_links, get_link, create_link, update_link, set_link_enabled,

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { and, asc, count, eq, gt, isNull, ne } from 'drizzle-orm';
 import {
   apiKeyInputSchema,
+  brandingSchema,
   domainInputSchema,
   domainUpdateSchema,
   groupInputSchema,
@@ -12,6 +13,7 @@ import {
   userInputSchema,
   userUpdateSchema,
   type ApiKey,
+  type Branding,
   type Domain,
   type SystemStatus,
   type User,
@@ -24,6 +26,7 @@ import { httpError, parseId, parseJson } from '../lib/errors';
 import { hashPassword } from '../lib/password';
 import { createGroup } from '../services/groups';
 import { getLink, listLinks, saveLink } from '../services/links';
+import { setBrandName } from '../services/settings';
 import { report, summary } from '../services/stats';
 import { uploadRoutes } from './uploads';
 
@@ -106,6 +109,13 @@ export function apiRoutes(deps: Deps) {
       version: deps.config.version,
     };
     return c.json(status);
+  });
+
+  /* ---------------- settings ---------------- */
+  app.put('/settings/branding', requireAdmin, async (c) => {
+    const { name } = await parseJson(c, brandingSchema);
+    setBrandName(db, name);
+    return c.json({ name } satisfies Branding);
   });
 
   /* ---------------- links ---------------- */

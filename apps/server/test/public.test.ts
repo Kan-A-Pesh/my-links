@@ -80,6 +80,8 @@ describe('protected links (anti-bot)', () => {
       // Escaped user content.
       expect(body).not.toContain('<script>alert(1)</script>');
       expect(body).toContain('&lt;script&gt;');
+      // White label: no product name and no footer on public pages.
+      expect(body).not.toMatch(/my-links|Mes liens|<footer/i);
     }
   });
 

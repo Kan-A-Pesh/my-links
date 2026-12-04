@@ -9,6 +9,7 @@ import {
   totpConfirmSchema,
   totpDisableSchema,
   totpLoginSchema,
+  type Branding,
   type Me,
 } from '@my-links/shared';
 import type { AppEnv, Deps } from '../context';
@@ -27,6 +28,7 @@ import { httpError, parseJson } from '../lib/errors';
 import { hashPassword, verifyPassword } from '../lib/password';
 import { RateLimiter } from '../lib/rate-limit';
 import { clientIp } from '../lib/request';
+import { getBrandName } from '../services/settings';
 import {
   generateBackupCodes,
   newTotpSecret,
@@ -202,6 +204,9 @@ export function authRoutes(deps: Deps) {
     return c.json({ ok: true });
   });
 
+  // Read by the login page, before any session exists. Served on the admin host only.
+  app.get('/branding', (c) => c.json({ name: getBrandName(deps.db) } satisfies Branding));
+
   /* ---------------- authenticated ---------------- */
   const authed = new Hono<AppEnv>();
   authed.use('*', authenticate(deps), requireSession);
@@ -259,7 +264,7 @@ export function authRoutes(deps: Deps) {
       .set({ totpSecret: secret, totpLastStep: null })
       .where(eq(users.id, user.id))
       .run();
-    const uri = totpUri(secret, user.email);
+    const uri = totpUri(secret, user.email, getBrandName(deps.db));
     const qr = await QRCode.toDataURL(uri, { margin: 1, width: 220 });
     return c.json({ secret, uri, qr });
   });

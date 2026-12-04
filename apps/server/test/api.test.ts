@@ -575,3 +575,51 @@ describe('links API', () => {
     );
   });
 });
+
+describe('branding', () => {
+  it('lets admins rename the interface and uses the name for 2FA and MCP', async () => {
+    const h = await setup();
+    expect(await json(await h.admin('/api/v1/auth/branding'))).toEqual({ name: 'Mes liens' });
+
+    const cookie = await h.login();
+    const put = await h.admin('/api/v1/settings/branding', {
+      cookie,
+      method: 'PUT',
+      json: { name: '  Studio Nova  ' },
+    });
+    expect(put.status).toBe(200);
+    expect(await json(await h.admin('/api/v1/auth/branding'))).toEqual({ name: 'Studio Nova' });
+
+    const setupRes = await json(
+      await h.admin('/api/v1/auth/totp/setup', { cookie, method: 'POST' }),
+    );
+    expect(setupRes.uri).toContain('issuer=Studio%20Nova');
+
+    const { key } = await json(await h.admin('/api/v1/api-keys', { cookie, json: { name: 'm' } }));
+    const init = await h.admin('/mcp', {
+      headers: { authorization: `Bearer ${key}`, accept: 'application/json, text/event-stream' },
+      json: { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+    });
+    expect((await json(init)).result.serverInfo.name).toBe('Studio Nova');
+  });
+
+  it('refuses empty names and non-admins', async () => {
+    const h = await setup();
+    const cookie = await h.login();
+    expect(
+      (await h.admin('/api/v1/settings/branding', { cookie, method: 'PUT', json: { name: ' ' } }))
+        .status,
+    ).toBe(400);
+    await h.createUser('editor@test.dev', 'editor');
+    const editor = await h.login('editor@test.dev');
+    expect(
+      (
+        await h.admin('/api/v1/settings/branding', {
+          cookie: editor,
+          method: 'PUT',
+          json: { name: 'X' },
+        })
+      ).status,
+    ).toBe(403);
+  });
+});

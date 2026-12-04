@@ -5,9 +5,9 @@ export function newTotpSecret(): string {
   return new Secret({ size: 20 }).base32;
 }
 
-function totp(secret: string, label: string) {
+function totp(secret: string, label: string, issuer = '') {
   return new TOTP({
-    issuer: 'my-links',
+    issuer,
     label,
     algorithm: 'SHA1',
     digits: 6,
@@ -16,8 +16,8 @@ function totp(secret: string, label: string) {
   });
 }
 
-export function totpUri(secret: string, label: string): string {
-  return totp(secret, label).toString();
+export function totpUri(secret: string, label: string, issuer: string): string {
+  return totp(secret, label, issuer).toString();
 }
 
 const PERIOD_S = 30;

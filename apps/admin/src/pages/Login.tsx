@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Me } from '@my-links/shared';
 import { ApiError, api, errorMessage } from '../lib/api';
-import { keys } from '../lib/hooks';
+import { keys, useBrandName } from '../lib/hooks';
 import { Logo } from '../components/Logo';
 import { Button, Field, Input } from '../components/ui';
 
@@ -10,6 +10,7 @@ type LoginResponse = { totpRequired: true; ticket: string } | { totpRequired: fa
 
 export function LoginPage() {
   const qc = useQueryClient();
+  const brandName = useBrandName();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [ticket, setTicket] = useState<string | null>(null);
@@ -51,7 +52,12 @@ export function LoginPage() {
     <div className="flex min-h-dvh flex-col items-center justify-center bg-app px-4 py-10">
       <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-6" noValidate={false}>
         <div className="flex flex-col gap-4">
-          <Logo className="size-9" />
+          <div className="flex items-center gap-2.5">
+            <Logo className="size-9" />
+            <span translate="no" className="truncate text-[15px] font-semibold">
+              {brandName}
+            </span>
+          </div>
           <div>
             <h1 className="font-serif text-[34px] leading-[1.1] text-balance">
               {ticket ? 'Double authentification' : 'Connexion'}

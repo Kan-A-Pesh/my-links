@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ApiKey,
+  Branding,
   Domain,
   Group,
   Link,
@@ -20,6 +21,7 @@ export const keys = {
   users: ['users'] as const,
   apiKeys: ['api-keys'] as const,
   system: ['system'] as const,
+  branding: ['branding'] as const,
 };
 
 export const useMe = () =>
@@ -29,6 +31,17 @@ export const useMe = () =>
     retry: false,
     staleTime: 60_000,
   });
+export const useBranding = () =>
+  useQuery({
+    queryKey: keys.branding,
+    queryFn: () => api.get<Branding>('/auth/branding'),
+    staleTime: 300_000,
+  });
+
+/** Name of the interface, chosen by the admins. Empty while loading. */
+export function useBrandName(): string {
+  return useBranding().data?.name ?? '';
+}
 export const useLinks = () =>
   useQuery({ queryKey: keys.links, queryFn: () => api.get<Link[]>('/links') });
 export const useGroups = () =>

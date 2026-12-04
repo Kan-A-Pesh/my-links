@@ -151,3 +151,9 @@ export const events = sqliteTable(
   },
   (t) => [index('events_link_day_idx').on(t.linkId, t.day), index('events_day_idx').on(t.day)],
 );
+
+/** Instance-wide key/value settings (e.g. `brand_name`). */
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});

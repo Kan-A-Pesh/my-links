@@ -52,7 +52,7 @@ describe('MCP', () => {
       capabilities: {},
       clientInfo: { name: 't', version: '1' },
     });
-    expect(init.body.result.serverInfo.name).toBe('my-links');
+    expect(init.body.result.serverInfo.name).toBe('Mes liens');
     const tools = await rpc(h, key, 'tools/list');
     const names = tools.body.result.tools.map((t: { name: string }) => t.name);
     expect(names).toEqual(
