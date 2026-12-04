@@ -49,7 +49,9 @@ export function SettingsPage() {
           <Alert tone={msg.tone}>{msg.text}</Alert>
         </div>
       )}
-      {branding.isError ? (
+      {/* Blocking only when nothing was ever loaded: a failed background refresh keeps the
+          cached name, the draft and Save available. */}
+      {branding.isError && !branding.data ? (
         <LoadError what="les réglages" onRetry={() => void branding.refetch()} />
       ) : (
         <Card>
