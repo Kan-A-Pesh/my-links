@@ -78,8 +78,6 @@ h1{font-size:22px;font-weight:650;margin:4px 0 0;display:flex;align-items:center
 .socials a.locked{opacity:.45}
 .status{font-size:13px;opacity:.8;text-align:center;min-height:1.5em;margin:0}
 #ml-ts{display:flex;justify-content:center}
-footer{margin-top:24px;font-size:12px;opacity:.5}
-footer a{color:inherit}
 .page{min-height:100dvh;display:grid;place-items:center;padding:20px}
 .card{width:100%;max-width:400px;padding:32px 28px;border-radius:12px;background:#171b36;border:1px solid rgb(255 255 255 / .08);text-align:center;display:flex;flex-direction:column;gap:16px}
 .card h1{justify-content:center}
@@ -312,7 +310,6 @@ export function landingPage(opts: {
                   </p>`
                 : ''
           }
-          <footer>my-links</footer>
         </main>
         ${l.sensitiveWarning ? sensitiveOverlay(nonce) : ''}
         ${protection ? protectionScript(protection, nonce) : ''}

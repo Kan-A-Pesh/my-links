@@ -64,7 +64,7 @@ export function createApp(deps: Deps) {
       }),
     );
   } else {
-    admin.get('/', (c) => c.text('my-links API — admin non compilé (ADMIN_DIST)'));
+    admin.get('/', (c) => c.text('API — admin non compilé (ADMIN_DIST)'));
   }
 
   /* ---------- link domains ---------- */

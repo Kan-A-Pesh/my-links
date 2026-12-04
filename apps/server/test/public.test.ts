@@ -80,7 +80,29 @@ describe('protected links (anti-bot)', () => {
       // Escaped user content.
       expect(body).not.toContain('<script>alert(1)</script>');
       expect(body).toContain('&lt;script&gt;');
+      // White label: no product name and no footer on public pages.
+      expect(body).not.toMatch(/my-links|Mes liens|<footer/i);
     }
+  });
+
+  it('never exposes the configured interface name on link domains', async () => {
+    const h = await setup();
+    const { cookie } = await landing(h);
+    const put = await h.admin('/api/v1/settings/branding', {
+      cookie,
+      method: 'PUT',
+      json: { name: 'Zorglub Studio' },
+    });
+    expect(put.status).toBe(200);
+    expect(await json(await h.admin('/api/v1/auth/branding'))).toEqual({ name: 'Zorglub Studio' });
+    const landingPage = await h.pub('/me');
+    expect(landingPage.status).toBe(200);
+    const page = await landingPage.text();
+    expect(page).toContain('data-p=');
+    expect(page).not.toContain('Zorglub');
+    const endpoint = await h.pub('/api/v1/auth/branding');
+    expect(endpoint.status).not.toBe(200);
+    expect(await endpoint.text()).not.toContain('Zorglub');
   });
 
   it('counts known bots hitting a protected page as blocked attempts', async () => {

@@ -12,6 +12,7 @@ import { groups, links } from '../db/schema';
 import { authenticate, requireApiKey } from '../lib/auth';
 import { createGroup } from '../services/groups';
 import { getLink, listLinks, saveLink } from '../services/links';
+import { getBrandName } from '../services/settings';
 import { report, summary } from '../services/stats';
 import { dayOf } from '../lib/request';
 
@@ -151,9 +152,9 @@ export function mcpRoutes(deps: Deps) {
         return {
           protocolVersion: PROTOCOL_VERSION,
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'my-links', version: deps.config.version },
+          serverInfo: { name: getBrandName(db), version: deps.config.version },
           instructions:
-            'Gestion des liens my-links : liens directs, landing pages, groupes, domaines et statistiques.',
+            'Gestion des liens : liens directs, landing pages, groupes, domaines et statistiques.',
         };
       case 'ping':
         return {};

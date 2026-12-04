@@ -417,6 +417,22 @@ export interface SystemStatus {
   version: string;
 }
 
+/** Name shown in the admin (sidebar, login, tab title), 2FA apps and MCP clients. Never public. */
+export const DEFAULT_BRAND_NAME = 'Mes liens';
+export const brandingSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    // The name is the issuer of authenticator entries: a colon would split it from the
+    // account in the otpauth:// label.
+    .refine((v) => !v.includes(':'), 'Le nom ne peut pas contenir « : »'),
+});
+export interface Branding {
+  name: string;
+}
+
 export interface Me {
   id: number;
   email: string;
