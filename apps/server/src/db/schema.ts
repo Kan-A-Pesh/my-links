@@ -11,6 +11,8 @@ export const users = sqliteTable('users', {
   role: text('role', { enum: ['admin', 'editor'] }).notNull(),
   totpSecret: text('totp_secret'),
   totpEnabled: integer('totp_enabled', { mode: 'boolean' }).notNull().default(false),
+  /** Last accepted TOTP time step: a code is accepted once (RFC 6238 §5.2). */
+  totpLastStep: integer('totp_last_step'),
   createdAt: integer('created_at').notNull().default(now),
 });
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -43,6 +43,13 @@ const THEMES: { value: Theme; label: string; icon: Icon }[] = [
 export function Layout({ me }: { me: Me }) {
   const [theme, setTheme] = useTheme();
   const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = menuRef.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
   const qc = useQueryClient();
 
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -144,17 +151,19 @@ export function Layout({ me }: { me: Me }) {
         Aller au contenu
       </a>
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 lg:block">{sidebar}</aside>
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <button
-            type="button"
-            aria-label="Fermer le menu"
-            className="absolute inset-0 bg-black/40"
-            onClick={() => setOpen(false)}
-          />
-          <aside className="absolute inset-y-0 left-0 w-64">{sidebar}</aside>
-        </div>
-      )}
+      {/* Native modal dialog: background inert, focus trapped, Escape closes, and focus
+          returns to the menu button. */}
+      <dialog
+        ref={menuRef}
+        aria-label="Menu"
+        onClose={() => setOpen(false)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setOpen(false);
+        }}
+        className="m-0 h-dvh max-h-none w-64 max-w-none overscroll-contain border-0 p-0 backdrop:bg-black/40 lg:hidden"
+      >
+        {open && sidebar}
+      </dialog>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-subtle bg-app px-2 py-2 lg:hidden">
           <button

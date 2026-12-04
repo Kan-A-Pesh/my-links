@@ -43,7 +43,8 @@ export function createApp(deps: Deps) {
   admin.route('/api/v1/auth', authRoutes(deps));
   admin.route('/api/v1', apiRoutes(deps));
   admin.route('/mcp', mcpRoutes(deps));
-  admin.all('/api/*', (c) => c.json({ error: 'Introuvable' }, 404));
+  // JSON 404 for the REST namespace only: /api is also an admin page (API & MCP).
+  admin.all('/api/v1/*', (c) => c.json({ error: 'Introuvable' }, 404));
   if (config.adminDist && existsSync(config.adminDist)) {
     const dist = config.adminDist;
     admin.use(

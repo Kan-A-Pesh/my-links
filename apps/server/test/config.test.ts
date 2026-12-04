@@ -34,4 +34,17 @@ describe('config', () => {
   it('uses test keys automatically outside production only', () => {
     expect(loadConfig({ NODE_ENV: 'development' }).turnstile?.testMode).toBe(true);
   });
+
+  it('refuses an unusable initial administrator', () => {
+    expect(() =>
+      loadConfig({ ADMIN_EMAIL: 'not-an-email', ADMIN_PASSWORD: 'long-enough-pw' }),
+    ).toThrow(/Administrateur initial invalide/);
+    expect(() => loadConfig({ ADMIN_EMAIL: 'a@b.co', ADMIN_PASSWORD: 'short' })).toThrow(
+      /Administrateur initial invalide/,
+    );
+    expect(
+      loadConfig({ ADMIN_EMAIL: '  Owner@Example.com ', ADMIN_PASSWORD: 'long-enough-pw' })
+        .bootstrapAdmin?.email,
+    ).toBe('owner@example.com');
+  });
 });

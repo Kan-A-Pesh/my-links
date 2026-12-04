@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { createApp } from '../src/app';
 import { loadConfig, type Config } from '../src/config';
 import { openDatabase } from '../src/db/client';
-import { domains, users } from '../src/db/schema';
+import { eq } from 'drizzle-orm';
+import { domains, links, users } from '../src/db/schema';
 import { hashPassword } from '../src/lib/password';
 import type { TurnstileResult } from '../src/lib/turnstile';
 
@@ -17,7 +18,11 @@ export interface Harness {
   db: ReturnType<typeof openDatabase>['db'];
   config: Config;
   clock: { now: number };
-  turnstile: { result: TurnstileResult; calls: { token: string; ip: string | null }[] };
+  turnstile: {
+    result: TurnstileResult;
+    calls: { token: string; ip: string | null }[];
+    solvedFor: { cdata?: string; action?: string };
+  };
   geo: { country: string | null };
   /** Request on the admin host with an optional session cookie. */
   admin: (
@@ -56,6 +61,7 @@ export async function setup(opts: { turnstile?: boolean } = {}): Promise<Harness
   const { db } = openDatabase(':memory:');
   const clock = { now: Date.parse('2026-06-15T12:00:00Z') };
   const turnstile: Harness['turnstile'] = {
+    solvedFor: {},
     result: { success: true, hostname: LINKS, errorCodes: [] },
     calls: [],
   };
@@ -68,7 +74,9 @@ export async function setup(opts: { turnstile?: boolean } = {}): Promise<Harness
         ? null
         : async (token, ip) => {
             turnstile.calls.push({ token, ip });
-            return turnstile.result;
+            // Like Cloudflare, echo the widget context of the page being unlocked unless a
+            // test overrides it.
+            return { ...turnstile.solvedFor, ...turnstile.result };
           },
     geo: () => geo.country,
     geoLoaded: true,
@@ -87,6 +95,19 @@ export async function setup(opts: { turnstile?: boolean } = {}): Promise<Harness
       if (init.json !== undefined) {
         headers.set('content-type', 'application/json');
         body = JSON.stringify(init.json);
+      }
+      if (
+        path === '/_reveal' &&
+        init.json &&
+        typeof init.json === 'object' &&
+        'linkId' in init.json
+      ) {
+        const linkId = Number(init.json.linkId);
+        const row = db.select({ type: links.type }).from(links).where(eq(links.id, linkId)).get();
+        turnstile.solvedFor = {
+          cdata: String(linkId),
+          action: row?.type === 'direct' ? 'direct' : 'landing',
+        };
       }
       const method = init.method ?? (init.json !== undefined ? 'POST' : 'GET');
       if (method !== 'GET' && !headers.has('origin')) headers.set('origin', `https://${host}`);

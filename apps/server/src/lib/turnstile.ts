@@ -1,6 +1,9 @@
 export interface TurnstileResult {
   success: boolean;
   hostname?: string;
+  /** `action` and `cData` given to the widget, echoed by Cloudflare. */
+  action?: string;
+  cdata?: string;
   errorCodes: string[];
 }
 
@@ -25,11 +28,15 @@ export function cloudflareVerifier(secretKey: string): TurnstileVerifier {
       const data = (await res.json()) as {
         success?: boolean;
         hostname?: string;
+        action?: string;
+        cdata?: string;
         'error-codes'?: string[];
       };
       return {
         success: data.success === true,
         hostname: data.hostname,
+        action: data.action,
+        cdata: data.cdata,
         errorCodes: data['error-codes'] ?? [],
       };
     } catch (err) {

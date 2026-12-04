@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { users } from '../src/db/schema';
-import { verifyTotp } from '../src/lib/totp';
+import { matchTotp } from '../src/lib/totp';
 import { TOTP, Secret } from 'otpauth';
 import { json, PASSWORD, setup } from './helpers';
 
@@ -217,6 +217,24 @@ describe('authentication', () => {
     ).toBe(200);
   });
 
+  it('refuses to mint an API key for an admin demoted while the request was in flight', async () => {
+    const h = await setup();
+    await h.createUser('second@test.dev', 'admin');
+    const owner = await h.login();
+    const second = await h.login('second@test.dev');
+    const me = await json(await h.admin('/api/v1/auth/me', { cookie: owner }));
+    await h.admin(`/api/v1/users/${me.id}`, {
+      cookie: second,
+      method: 'PATCH',
+      json: { role: 'editor' },
+    });
+    expect(
+      (await h.admin('/api/v1/api-keys', { cookie: owner, json: { name: 'late' } })).status,
+    ).toBe(403);
+    const keys = await json(await h.admin('/api/v1/api-keys', { cookie: second }));
+    expect(keys).toHaveLength(0);
+  });
+
   it('rejects oversized JSON bodies before parsing them', async () => {
     const h = await setup();
     const res = await h.admin('/api/v1/auth/login', {
@@ -280,6 +298,8 @@ describe('authentication', () => {
     const { backupCodes } = (await json(confirm)) as { backupCodes: string[] };
     expect(backupCodes).toHaveLength(10);
 
+    // The enrollment code is spent: logging in needs the next one.
+    h.clock.now += 30_000;
     const step1 = await json(
       await h.admin('/api/v1/auth/login', {
         json: { email: 'owner@test.dev', password: PASSWORD },
@@ -294,6 +314,10 @@ describe('authentication', () => {
       json: { ticket: step1.ticket, code: totpNow(setupRes.secret, h.clock.now) },
     });
     expect(ok.status).toBe(200);
+    const replay = await h.admin('/api/v1/auth/login/totp', {
+      json: { ticket: step1.ticket, code: totpNow(setupRes.secret, h.clock.now) },
+    });
+    expect(replay.status).toBe(401);
 
     const code = backupCodes[0] ?? '';
     expect(
@@ -315,7 +339,7 @@ describe('authentication', () => {
     const user = h.db.select().from(users).where(eq(users.email, 'owner@test.dev')).get();
     expect(
       user?.totpSecret &&
-        verifyTotp(user.totpSecret, totpNow(user.totpSecret, h.clock.now), h.clock.now),
+        matchTotp(user.totpSecret, totpNow(user.totpSecret, h.clock.now), h.clock.now) !== null,
     ).toBe(true);
   });
 

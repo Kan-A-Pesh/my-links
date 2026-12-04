@@ -1,6 +1,6 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNull, lt, ne, or } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import {
   changePasswordSchema,
@@ -32,7 +32,7 @@ import {
   newTotpSecret,
   normalizeBackupCode,
   totpUri,
-  verifyTotp,
+  matchTotp,
 } from '../lib/totp';
 
 const TICKET_TTL_MS = 5 * 60 * 1000;
@@ -146,8 +146,23 @@ export function authRoutes(deps: Deps) {
       throw httpError(401, 'Session de connexion expirée, recommencez');
     }
 
-    let valid = verifyTotp(user.totpSecret, code, deps.now());
-    if (!valid) {
+    // A TOTP code is single-use: the step is consumed with a conditional update, so neither
+    // a replay nor a concurrent request can reuse it (RFC 6238 §5.2).
+    const step = matchTotp(user.totpSecret, code, deps.now());
+    let valid =
+      step !== null &&
+      deps.db
+        .update(users)
+        .set({ totpLastStep: step })
+        .where(
+          and(
+            eq(users.id, user.id),
+            eq(users.totpSecret, user.totpSecret),
+            or(isNull(users.totpLastStep), lt(users.totpLastStep, step)),
+          ),
+        )
+        .run().changes === 1;
+    if (!valid && step === null) {
       const normalized = normalizeBackupCode(code);
       if (normalized.length === 10) {
         const row = deps.db
@@ -239,7 +254,11 @@ export function authRoutes(deps: Deps) {
     const user = currentUser(c.get('principal').userId);
     if (user.totpEnabled) throw httpError(409, 'La double authentification est déjà active');
     const secret = newTotpSecret();
-    deps.db.update(users).set({ totpSecret: secret }).where(eq(users.id, user.id)).run();
+    deps.db
+      .update(users)
+      .set({ totpSecret: secret, totpLastStep: null })
+      .where(eq(users.id, user.id))
+      .run();
     const uri = totpUri(secret, user.email);
     const qr = await QRCode.toDataURL(uri, { margin: 1, width: 220 });
     return c.json({ secret, uri, qr });
@@ -254,10 +273,12 @@ export function authRoutes(deps: Deps) {
       const user = tx.select().from(users).where(eq(users.id, userId)).get();
       if (!user) throw httpError(401, 'Non authentifié');
       if (user.totpEnabled) throw httpError(409, 'La double authentification est déjà active');
-      if (!user.totpSecret || !verifyTotp(user.totpSecret, code, deps.now())) {
-        throw httpError(400, 'Code invalide');
-      }
-      tx.update(users).set({ totpEnabled: true }).where(eq(users.id, userId)).run();
+      const step = user.totpSecret ? matchTotp(user.totpSecret, code, deps.now()) : null;
+      if (step === null) throw httpError(400, 'Code invalide');
+      tx.update(users)
+        .set({ totpEnabled: true, totpLastStep: step })
+        .where(eq(users.id, userId))
+        .run();
       return replaceBackupCodes(tx, userId);
     });
     return c.json({ backupCodes: codes });
@@ -317,7 +338,7 @@ export function authRoutes(deps: Deps) {
         throw httpError(409, 'Votre compte a changé entre-temps, reconnectez-vous');
       }
       tx.update(users)
-        .set({ totpEnabled: false, totpSecret: null })
+        .set({ totpEnabled: false, totpSecret: null, totpLastStep: null })
         .where(eq(users.id, user.id))
         .run();
       tx.delete(backupCodes).where(eq(backupCodes.userId, user.id)).run();

@@ -153,12 +153,19 @@ function reveal(token){
       var s=el.querySelector('.spin');if(s)s.remove();
     });
     say('');
+    revealedAt=Date.now();
   })
   .catch(fail);
 }
+// Grants expire after 10 minutes: re-run the check before that, and when a tab that slept
+// comes back, so a page left open keeps working links.
+var widget=null,revealedAt=0,REFRESH=8*60*1000;
+function refresh(){if(widget===null||!window.turnstile)return;done=false;window.turnstile.reset(widget);}
+setInterval(function(){if(revealedAt&&Date.now()-revealedAt>REFRESH)refresh();},60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&revealedAt&&Date.now()-revealedAt>REFRESH)refresh();});
 window.mlTsLoad=function(){
   try{
-    window.turnstile.render('#ml-ts',{sitekey:cfg.siteKey,appearance:'interaction-only',action:cfg.mode,callback:reveal,'error-callback':fail,'unsupported-callback':fail});
+    widget=window.turnstile.render('#ml-ts',{sitekey:cfg.siteKey,appearance:'interaction-only',action:cfg.mode,cData:String(cfg.linkId),callback:reveal,'error-callback':fail,'unsupported-callback':fail});
   }catch(e){fail();}
 };
 document.addEventListener('click',function(e){

@@ -182,18 +182,6 @@ export async function saveLink(
   ) {
     throw httpError(400, 'Groupe inconnu');
   }
-  const clash = db
-    .select({ id: links.id })
-    .from(links)
-    .where(
-      and(
-        eq(links.domainId, input.domainId),
-        eq(links.slug, input.slug),
-        id === null ? undefined : ne(links.id, id),
-      ),
-    )
-    .get();
-  if (clash) throw httpError(409, 'Ce slug est déjà utilisé sur ce domaine');
 
   // Hash outside the (synchronous) transaction.
   let passwordHash: string | null | undefined;
@@ -222,6 +210,20 @@ export async function saveLink(
   };
 
   const linkId = db.transaction((tx) => {
+    // Checked inside the write transaction (synchronous, so no other save can interleave):
+    // the password hash above awaited, and another save may have claimed the slug meanwhile.
+    const clash = tx
+      .select({ id: links.id })
+      .from(links)
+      .where(
+        and(
+          eq(links.domainId, input.domainId),
+          eq(links.slug, input.slug),
+          id === null ? undefined : ne(links.id, id),
+        ),
+      )
+      .get();
+    if (clash) throw httpError(409, 'Ce slug est déjà utilisé sur ce domaine');
     let lid: number;
     if (id === null) {
       const position =

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { events } from '../src/db/schema';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createApp } from '../src/app';
 import { signToken } from '../src/lib/crypto';
 import { json, BOT_UA, cookieFrom, INSTAGRAM_UA, LINKS, setup, type Harness } from './helpers';
@@ -108,6 +111,35 @@ describe('protected links (anti-bot)', () => {
     h.turnstile.result = { success: true, errorCodes: [] };
     const noHost = await h.pub('/_reveal', { json: { linkId: link.id, token: 'ok' } });
     expect(noHost.status).toBe(403);
+  });
+
+  it('refuses a Turnstile token solved for another link or mode on the same host', async () => {
+    const h = await setup();
+    const { cookie, link } = await landing(h);
+    const other = await createLink(h, cookie, {
+      slug: 'other',
+      type: 'landing',
+      buttons: [{ label: 'x', url: SECRET_URL }],
+    });
+    h.turnstile.result = {
+      success: true,
+      hostname: LINKS,
+      cdata: String(other.id),
+      action: 'landing',
+      errorCodes: [],
+    };
+    expect((await h.pub('/_reveal', { json: { linkId: link.id, token: 'ok' } })).status).toBe(403);
+    h.turnstile.result = {
+      success: true,
+      hostname: LINKS,
+      cdata: String(link.id),
+      action: 'direct',
+      errorCodes: [],
+    };
+    expect((await h.pub('/_reveal', { json: { linkId: link.id, token: 'ok' } })).status).toBe(403);
+    h.turnstile.result = { success: true, hostname: LINKS, errorCodes: [] };
+    expect((await h.pub('/_reveal', { json: { linkId: link.id, token: 'ok' } })).status).toBe(200);
+    expect(cookie).toBeTruthy();
   });
 
   it('reveals opaque click URLs, never the destination, after a successful check', async () => {
@@ -490,6 +522,27 @@ describe('public routing', () => {
     expect((await h.pub('/healthz')).headers.get('location')).toBe(PUBLIC_URL);
     expect((await h.pub('/internal')).headers.get('location')).toBe(PUBLIC_URL);
     expect((await h.pub('/_healthz')).status).toBe(200);
+  });
+
+  it('serves the admin page /api, keeping JSON 404s for the REST namespace', async () => {
+    const dist = mkdtempSync(join(tmpdir(), 'ml-dist-'));
+    writeFileSync(join(dist, 'index.html'), '<!doctype html><title>admin</title>');
+    const h = await setup();
+    const app = createApp({
+      db: h.db,
+      config: { ...h.config, adminDist: dist },
+      turnstile: null,
+      geo: () => null,
+      geoLoaded: true,
+      now: () => h.clock.now,
+    });
+    const page = await app.request('http://admin.test/api', { headers: { host: 'admin.test' } });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<title>admin</title>');
+    const rest = await app.request('http://admin.test/api/v1/nope', {
+      headers: { host: 'admin.test' },
+    });
+    expect(rest.status).toBe(401);
   });
 
   it('answers the Caddy on-demand TLS check for declared domains only', async () => {

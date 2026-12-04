@@ -316,7 +316,7 @@ export interface Domain {
 export const password = z.string().min(10, '10 caractères minimum').max(200);
 
 export const userInputSchema = z.object({
-  email: z.email().trim().toLowerCase().max(200),
+  email: z.string().trim().toLowerCase().max(200).pipe(z.email()),
   name: z.string().trim().min(1).max(80),
   role: z.enum(ROLES),
   password,

@@ -1,3 +1,4 @@
+import { userInputSchema } from '@my-links/shared';
 import { randomBytes } from 'node:crypto';
 
 export interface Config {
@@ -61,14 +62,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     turnstile = { ...TURNSTILE_TEST_KEYS, testMode: true };
   }
 
-  const bootstrapAdmin =
-    env.ADMIN_EMAIL && env.ADMIN_PASSWORD
-      ? {
-          email: env.ADMIN_EMAIL.toLowerCase(),
-          password: env.ADMIN_PASSWORD,
-          name: env.ADMIN_NAME ?? 'Admin',
-        }
-      : null;
+  let bootstrapAdmin: Config['bootstrapAdmin'] = null;
+  if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
+    // Same rules as a team member created from the admin: the first account is created once,
+    // so an unusable e-mail or password must stop the start-up instead of locking you out.
+    const parsed = userInputSchema.safeParse({
+      email: env.ADMIN_EMAIL,
+      name: env.ADMIN_NAME ?? 'Admin',
+      role: 'admin',
+      password: env.ADMIN_PASSWORD,
+    });
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw new Error(
+        `Administrateur initial invalide (${issue?.path.join('.') ?? 'ADMIN_*'} : ${issue?.message ?? 'valeur refusée'})`,
+      );
+    }
+    bootstrapAdmin = {
+      email: parsed.data.email,
+      password: parsed.data.password,
+      name: parsed.data.name,
+    };
+  }
 
   return {
     production,

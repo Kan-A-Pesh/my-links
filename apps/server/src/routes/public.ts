@@ -307,9 +307,15 @@ export function publicRoutes(deps: Deps) {
       return c.json({ error: 'Protection non configurée' }, 503);
     }
     const result = await deps.turnstile(parsed.data.token, ip === 'unknown' ? null : ip);
-    // The token must have been solved on this very domain (test keys report example.com).
-    const hostOk = config.turnstile?.testMode || result.hostname === requestHost(c);
-    if (!result.success || !hostOk) {
+    // The token must have been solved on this very domain, for this very link and mode
+    // (the page passes them as cData/action), so a token earned elsewhere cannot unlock it.
+    // Cloudflare's test keys echo neither, hence the test-mode exception.
+    const contextOk =
+      config.turnstile?.testMode ||
+      (result.hostname === requestHost(c) &&
+        result.cdata === String(row.id) &&
+        result.action === (row.type === 'direct' ? 'direct' : 'landing'));
+    if (!result.success || !contextOk) {
       track(c, row.id, 'blocked');
       return c.json({ error: 'Vérification échouée' }, 403);
     }

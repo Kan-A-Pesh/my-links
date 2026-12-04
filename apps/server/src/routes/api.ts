@@ -71,6 +71,21 @@ export function apiRoutes(deps: Deps) {
   const app = new Hono<AppEnv>();
   app.use('*', authenticate(deps));
 
+  /**
+   * Admin-session guards run before the handler awaits (body parsing, hashing): inside the
+   * write transaction, confirm the acting session still exists and still belongs to an admin.
+   */
+  const assertActorAdmin = (tx: Pick<typeof db, 'select'>, principal: Principal) => {
+    const actor = tx
+      .select({ role: users.role })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .where(and(eq(sessions.id, principal.sessionId ?? ''), gt(sessions.expiresAt, deps.now())))
+      .get();
+    if (!actor) throw httpError(401, 'Session expirée');
+    if (actor.role !== 'admin') throw httpError(403, 'Réservé aux administrateurs connectés');
+  };
+
   /* ---------------- system ---------------- */
   app.get('/system', (c) => {
     const status: SystemStatus = {
@@ -246,21 +261,6 @@ export function apiRoutes(deps: Deps) {
 
   team.get('/', (c) => c.json(db.select().from(users).orderBy(asc(users.id)).all().map(toUser)));
 
-  /**
-   * The admin-session guard ran before body parsing and password hashing awaited: inside the
-   * write transaction, confirm the acting session still exists and still belongs to an admin.
-   */
-  const assertActorAdmin = (tx: Pick<typeof db, 'select'>, principal: Principal) => {
-    const actor = tx
-      .select({ role: users.role })
-      .from(sessions)
-      .innerJoin(users, eq(users.id, sessions.userId))
-      .where(and(eq(sessions.id, principal.sessionId ?? ''), gt(sessions.expiresAt, deps.now())))
-      .get();
-    if (!actor) throw httpError(401, 'Session expirée');
-    if (actor.role !== 'admin') throw httpError(403, 'Réservé aux administrateurs connectés');
-  };
-
   team.post('/', async (c) => {
     const input = await parseJson(c, userInputSchema);
     const passwordHash = await hashPassword(input.password);
@@ -342,16 +342,19 @@ export function apiRoutes(deps: Deps) {
   keys.post('/', async (c) => {
     const { name } = await parseJson(c, apiKeyInputSchema);
     const key = `mlk_${randomToken(30)}`;
-    const row = db
-      .insert(apiKeys)
-      .values({
-        name,
-        prefix: key.slice(0, 10),
-        keyHash: sha256(key),
-        createdBy: c.get('principal').userId,
-      })
-      .returning()
-      .get();
+    const row = db.transaction((tx) => {
+      assertActorAdmin(tx, c.get('principal'));
+      return tx
+        .insert(apiKeys)
+        .values({
+          name,
+          prefix: key.slice(0, 10),
+          keyHash: sha256(key),
+          createdBy: c.get('principal').userId,
+        })
+        .returning()
+        .get();
+    });
     // The full key is only ever returned here.
     return c.json({ ...toApiKey(row), key }, 201);
   });
