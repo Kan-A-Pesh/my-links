@@ -49,11 +49,13 @@ export function SettingsPage() {
           <Alert tone={msg.tone}>{msg.text}</Alert>
         </div>
       )}
-      {/* Blocking only when nothing was ever loaded: a failed background refresh keeps the
-          cached name, the draft and Save available. */}
-      {branding.isError && !branding.data ? (
-        <LoadError what="les réglages" onRetry={() => void branding.refetch()} />
-      ) : (
+      {/* A failed refresh keeps the cached name, the draft and Save usable below the retry. */}
+      {branding.isError && (
+        <div className="mb-5">
+          <LoadError what="les réglages" onRetry={() => void branding.refetch()} />
+        </div>
+      )}
+      {(branding.data || !branding.isError) && (
         <Card>
           <CardHeader
             title="Nom de l’interface"
