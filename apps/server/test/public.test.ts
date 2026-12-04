@@ -88,12 +88,17 @@ describe('protected links (anti-bot)', () => {
   it('never exposes the configured interface name on link domains', async () => {
     const h = await setup();
     const { cookie } = await landing(h);
-    await h.admin('/api/v1/settings/branding', {
+    const put = await h.admin('/api/v1/settings/branding', {
       cookie,
       method: 'PUT',
       json: { name: 'Zorglub Studio' },
     });
-    const page = await (await h.pub('/me')).text();
+    expect(put.status).toBe(200);
+    expect(await json(await h.admin('/api/v1/auth/branding'))).toEqual({ name: 'Zorglub Studio' });
+    const landingPage = await h.pub('/me');
+    expect(landingPage.status).toBe(200);
+    const page = await landingPage.text();
+    expect(page).toContain('data-p=');
     expect(page).not.toContain('Zorglub');
     const endpoint = await h.pub('/api/v1/auth/branding');
     expect(endpoint.status).not.toBe(200);

@@ -13,8 +13,9 @@ propres domaines, sans abonnement ni limite, avec une **protection anti-bot par 
 - **Équipe** : rôles admin / éditeur, limitation des tentatives de connexion, 2FA TOTP avec codes de secours.
 - **API REST** et **serveur MCP** (pour Claude) avec clés API révocables.
 - Admin en français, thème clair / sombre / système.
-- **Marque blanche** : aucun nom de produit sur les pages publiques ; le nom affiché dans l'admin, la 2FA et le
-  MCP se règle dans **Réglages** (« Mes liens » par défaut).
+- **Marque blanche** : aucun nom de produit sur les pages publiques ; le nom affiché dans l'admin et le MCP se
+  règle dans **Réglages** (« Mes liens » par défaut). Il sert aussi aux nouvelles inscriptions 2FA : les entrées
+  déjà ajoutées dans une application d'authentification gardent leur ancien nom.
 
 ## Protection anti-bot (liens « Protégé » / « Public »)
 

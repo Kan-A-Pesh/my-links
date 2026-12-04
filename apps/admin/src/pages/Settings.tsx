@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Branding } from '@my-links/shared';
 import { api, errorMessage } from '../lib/api';
@@ -17,21 +17,22 @@ import {
 export function SettingsPage() {
   const qc = useQueryClient();
   const branding = useBranding();
-  const [name, setName] = useState('');
+  // Draft typed by the user; null means "show the saved name". A background refresh only
+  // replaces what is displayed while nothing has been typed.
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = draft ?? branding.data?.name ?? '';
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
-
-  // Read-only while saving (see the input), so this sync never replaces newer text.
-  useEffect(() => {
-    if (branding.data) setName(branding.data.name);
-  }, [branding.data]);
 
   async function save() {
     setBusy(true);
     setMsg(null);
     try {
       const res = await api.put<Branding>('/settings/branding', { name });
+      // A read started before the save must not land after it and restore the old name.
+      await qc.cancelQueries({ queryKey: keys.branding });
       qc.setQueryData(keys.branding, res);
+      setDraft(null);
       setMsg({ tone: 'info', text: 'Nom de l’interface mis à jour.' });
     } catch (err) {
       setMsg({ tone: 'danger', text: errorMessage(err) });
@@ -54,7 +55,7 @@ export function SettingsPage() {
         <Card>
           <CardHeader
             title="Nom de l’interface"
-            description="Affiché dans l’admin, la page de connexion, les applications de double authentification et Claude (MCP). Il n’apparaît jamais sur vos pages publiques."
+            description="Affiché dans l’admin, la page de connexion et Claude (MCP), et utilisé pour les nouvelles inscriptions à la double authentification (les entrées déjà ajoutées gardent leur ancien nom). Il n’apparaît jamais sur vos pages publiques."
           />
           <form
             className="flex flex-col gap-4 px-5 py-5"
@@ -70,7 +71,7 @@ export function SettingsPage() {
                 maxLength={40}
                 required
                 disabled={!branding.data || busy}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => setDraft(e.target.value)}
               />
             </Field>
             <Button
